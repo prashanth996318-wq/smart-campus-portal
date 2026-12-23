@@ -44,7 +44,9 @@ export function extractApiErrorMessage(err: unknown, fallback = 'Something went 
     }
     if (data?.message) return data.message;
     if (maybeAxios.message === 'Network Error') {
-      return 'Unable to reach the Smart Campus server. Ensure the backend is running on port 5000.';
+      return import.meta.env.PROD
+        ? 'Unable to reach the Smart Campus API server. Check VITE_API_URL and backend status.'
+        : 'Unable to reach the Smart Campus server. Ensure the backend is running on port 5000.';
     }
     if (maybeAxios.message) return maybeAxios.message;
   }

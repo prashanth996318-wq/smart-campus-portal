@@ -2,7 +2,18 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { tokenStorage } from '@/utils/storage';
 import type { ApiResponse } from '@/types/auth';
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api/v1').replace(/\/+$/, '');
+function resolveApiBaseUrl(): string {
+  const raw = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+  if (!raw) {
+    return '/api/v1';
+  }
+  if (/^https?:\/\//i.test(raw) && !raw.endsWith('/api/v1')) {
+    return `${raw}/api/v1`;
+  }
+  return raw;
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 
 type RetriableConfig = InternalAxiosRequestConfig & { _retry?: boolean };
 
@@ -45,7 +56,16 @@ apiClient.interceptors.request.use((config) => {
 });
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (typeof response.data === 'string' && response.data.trimStart().startsWith('<!doctype html>')) {
+      return Promise.reject(
+        new Error(
+          'API request reached the frontend HTML instead of the backend. Set VITE_API_URL in Vercel to your Render backend URL.'
+        )
+      );
+    }
+    return response;
+  },
   async (error: AxiosError) => {
     const original = error.config as RetriableConfig | undefined;
     const status = error.response?.status;
