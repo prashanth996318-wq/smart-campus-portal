@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Float, OrbitControls, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
@@ -594,7 +594,7 @@ interface CampusSceneProps {
   selectedLandmark: LandmarkId | null;
   onSelectLandmark: (id: LandmarkId | null) => void;
   reducedMotion: boolean;
-  scrollProgress?: number;
+  scrollProgressRef?: React.MutableRefObject<number>;
 }
 
 const LANDMARK_CAMERA_TARGETS: Record<LandmarkId, { pos: [number, number, number]; target: [number, number, number] }> = {
@@ -604,13 +604,16 @@ const LANDMARK_CAMERA_TARGETS: Record<LandmarkId, { pos: [number, number, number
   auditorium: { pos: [4.6, 3.5, 9.5], target: [0.2, 1.0, 3.8] },
 };
 
+const DEFAULT_TARGET: [number, number, number] = [0, 1.3, 0.3];
+const INITIAL_CAMERA = { position: [9.5, 6.2, 12.2] as [number, number, number], fov: 42, near: 0.1, far: 120 };
+
 function CameraFocusController({
   selectedLandmark,
-  scrollProgress = 0,
+  scrollProgressRef,
   reducedMotion,
 }: {
   selectedLandmark: LandmarkId | null;
-  scrollProgress: number;
+  scrollProgressRef?: React.MutableRefObject<number>;
   reducedMotion: boolean;
 }) {
   const controlsRef = useRef<any>(null);
@@ -628,9 +631,9 @@ function CameraFocusController({
         controlsRef.current.target.lerp(desiredTarget, alpha);
         controlsRef.current.update();
       }
-    } else if (!reducedMotion && scrollProgress > 0) {
-      // Depth-aware scroll: gently pull camera closer & lower as user scrolls into Campus/Features
-      desiredTarget.set(0, 1.3 - scrollProgress * 0.4, 0.3);
+    } else if (!reducedMotion && scrollProgressRef && scrollProgressRef.current > 0) {
+      // Depth-aware scroll read via ref (zero React re-renders)
+      desiredTarget.set(0, 1.3 - scrollProgressRef.current * 0.4, 0.3);
       if (controlsRef.current) {
         controlsRef.current.target.lerp(desiredTarget, 0.05);
         controlsRef.current.update();
@@ -651,16 +654,16 @@ function CameraFocusController({
       maxDistance={21}
       minPolarAngle={Math.PI * 0.2}
       maxPolarAngle={Math.PI * 0.48}
-      target={[0, 1.3, 0.3]}
+      target={DEFAULT_TARGET}
     />
   );
 }
 
-export function CampusScene({
+export const CampusScene = React.memo(function CampusScene({
   selectedLandmark,
   onSelectLandmark,
   reducedMotion,
-  scrollProgress = 0,
+  scrollProgressRef,
 }: CampusSceneProps) {
   const [hovered, setHovered] = useState<LandmarkId | null>(null);
 
@@ -669,10 +672,15 @@ export function CampusScene({
       <div className="absolute inset-0">
         <Suspense fallback={<SceneFallback variant="campus" />}>
           <Canvas
-            dpr={[1, 1.75]}
+            dpr={[1, 1.5]}
             shadows
-            camera={{ position: [9.5, 6.2, 12.2], fov: 42, near: 0.1, far: 120 }}
-            gl={{ antialias: true, powerPreference: 'high-performance', alpha: true }}
+            camera={INITIAL_CAMERA}
+            gl={{
+              antialias: true,
+              powerPreference: 'high-performance',
+              alpha: false,
+              preserveDrawingBuffer: true,
+            }}
             onPointerMissed={() => onSelectLandmark(null)}
           >
             <color attach="background" args={['#020617']} />
@@ -695,7 +703,7 @@ export function CampusScene({
             />
 
             <Sparkles
-              count={reducedMotion ? 45 : 130}
+              count={reducedMotion ? 25 : 65}
               scale={[22, 10, 22]}
               size={1.8}
               speed={reducedMotion ? 0 : 0.35}
@@ -703,7 +711,7 @@ export function CampusScene({
               opacity={0.65}
             />
             <Sparkles
-              count={reducedMotion ? 25 : 70}
+              count={reducedMotion ? 15 : 35}
               scale={[18, 9, 18]}
               size={2.1}
               speed={reducedMotion ? 0 : 0.25}
@@ -713,7 +721,7 @@ export function CampusScene({
 
             <CameraFocusController
               selectedLandmark={selectedLandmark}
-              scrollProgress={scrollProgress}
+              scrollProgressRef={scrollProgressRef}
               reducedMotion={reducedMotion}
             />
           </Canvas>
@@ -721,4 +729,4 @@ export function CampusScene({
       </div>
     </SceneErrorBoundary>
   );
-}
+});

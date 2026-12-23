@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -79,13 +79,14 @@ export function LandingPage() {
   const { isAuthenticated, user } = useAuth();
   const [selectedLandmark, setSelectedLandmark] = useState<LandmarkId | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [scrollProgress, setScrollProgress] = useState(0);
-  const [parallaxOffset, setParallaxOffset] = useState({ x: 0, y: 0 });
+  const scrollProgressRef = useRef(0);
+  const ambientGlowRef = useRef<HTMLDivElement>(null);
+  const heroParallaxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onScroll = () => {
       const maxScroll = Math.max(document.documentElement.scrollHeight - window.innerHeight, 1);
-      setScrollProgress(Math.min(Math.max(window.scrollY / maxScroll, 0), 1));
+      scrollProgressRef.current = Math.min(Math.max(window.scrollY / maxScroll, 0), 1);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
@@ -93,13 +94,25 @@ export function LandingPage() {
 
   useEffect(() => {
     if (reducedMotion) return undefined;
+    let rafId = 0;
     const onMove = (e: MouseEvent) => {
       const x = ((e.clientX / window.innerWidth) - 0.5) * 18;
       const y = ((e.clientY / window.innerHeight) - 0.5) * 14;
-      setParallaxOffset({ x, y });
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        if (ambientGlowRef.current) {
+          ambientGlowRef.current.style.transform = `translate3d(${x * -0.6}px, ${y * -0.6}px, 0)`;
+        }
+        if (heroParallaxRef.current) {
+          heroParallaxRef.current.style.transform = `translate3d(${x * 0.45}px, ${y * 0.45}px, 0)`;
+        }
+      });
     };
     window.addEventListener('mousemove', onMove, { passive: true });
-    return () => window.removeEventListener('mousemove', onMove);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('mousemove', onMove);
+    };
   }, [reducedMotion]);
 
   const activeLandmark =
@@ -113,32 +126,26 @@ export function LandingPage() {
 
   return (
     <div className="relative min-h-screen bg-obsidian text-slate-100">
-      {/* Fixed Background 3D Campus Environment (Layered Depth + Real 3D) */}
+      {/* Fixed Background 3D Campus Environment (z-index: 0, never remounted on scroll/mousemove) */}
       <div className="fixed inset-0 z-0">
         <CampusScene
           selectedLandmark={selectedLandmark}
           onSelectLandmark={setSelectedLandmark}
           reducedMotion={reducedMotion}
-          scrollProgress={scrollProgress}
+          scrollProgressRef={scrollProgressRef}
         />
         {/* Multi-plane ambient parallax glow */}
         <div
+          ref={ambientGlowRef}
           aria-hidden="true"
-          style={
-            reducedMotion
-              ? undefined
-              : {
-                  transform: `translate3d(${parallaxOffset.x * -0.6}px, ${parallaxOffset.y * -0.6}px, 0)`,
-                }
-          }
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_15%_20%,rgba(34,211,238,0.12),transparent_40%),radial-gradient(circle_at_85%_75%,rgba(168,85,247,0.14),transparent_42%)] transition-transform duration-200 ease-out"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_15%_20%,rgba(34,211,238,0.12),transparent_40%),radial-gradient(circle_at_85%_75%,rgba(168,85,247,0.14),transparent_42%)] will-change-transform"
         />
         {/* Readability vignette */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-obsidian/70 via-obsidian/20 to-obsidian/90" />
       </div>
 
-      {/* Floating Glassmorphic Navigation Bar */}
-      <header className="fixed inset-x-0 top-4 z-40 px-4 sm:px-8">
+      {/* Floating Glassmorphic Navigation Bar (z-index: 50) */}
+      <header className="fixed inset-x-0 top-4 z-50 px-4 sm:px-8">
         <div className="glass-panel mx-auto flex max-w-6xl items-center justify-between rounded-2xl px-4 py-3 sm:px-6">
           <a href="#home" onClick={(e) => { e.preventDefault(); scrollToSection('#home'); }}>
             <BrandMark />
@@ -224,22 +231,16 @@ export function LandingPage() {
         </AnimatePresence>
       </header>
 
-      {/* Main Scrollable Foreground Spatial Layers */}
-      <main className="relative z-10">
+      {/* Main Scrollable Foreground Spatial Layers (z-index: 20, pointer-events-none on empty canvas gaps) */}
+      <main className="pointer-events-none relative z-20">
         {/* HERO SECTION */}
         <section
           id="home"
           className="mx-auto flex min-h-screen max-w-6xl flex-col justify-between px-4 pb-10 pt-28 sm:px-8"
         >
           <div
-            style={
-              reducedMotion
-                ? undefined
-                : {
-                    transform: `translate3d(${parallaxOffset.x * 0.45}px, ${parallaxOffset.y * 0.45}px, 0)`,
-                  }
-            }
-            className="my-auto max-w-2xl transition-transform duration-200 ease-out"
+            ref={heroParallaxRef}
+            className="pointer-events-auto my-auto max-w-2xl will-change-transform"
           >
             <motion.div
               initial={reducedMotion ? undefined : { opacity: 0, y: 14 }}
@@ -256,7 +257,8 @@ export function LandingPage() {
             <KineticHeading
               text="SMART CAMPUS"
               reducedMotion={reducedMotion}
-              className="text-gradient-cyber font-display text-5xl font-bold tracking-tight sm:text-7xl"
+              className="font-display text-5xl font-bold tracking-tight sm:text-7xl"
+              charClassName="text-gradient-cyber"
             />
 
             <motion.p
@@ -311,7 +313,7 @@ export function LandingPage() {
           </div>
 
           {/* Interactive 3D Campus Dock */}
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
+          <div className="pointer-events-auto mt-8 flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap gap-2">
               {CAMPUS_LANDMARKS.map((landmark) => {
                 const isActive = selectedLandmark === landmark.id;
@@ -338,7 +340,7 @@ export function LandingPage() {
         </section>
 
         {/* INTERACTIVE CAMPUS EXPLORER SECTION */}
-        <section id="campus" className="mx-auto max-w-6xl px-4 py-20 sm:px-8">
+        <section id="campus" className="pointer-events-auto mx-auto max-w-6xl px-4 py-20 sm:px-8">
           <div className="grid items-center gap-8 lg:grid-cols-12">
             <div className="lg:col-span-5">
               <GlassCard className="p-6 sm:p-8">
@@ -453,7 +455,7 @@ export function LandingPage() {
         </section>
 
         {/* ABOUT SECTION */}
-        <section id="about" className="mx-auto max-w-6xl px-4 py-16 sm:px-8">
+        <section id="about" className="pointer-events-auto mx-auto max-w-6xl px-4 py-16 sm:px-8">
           <GlassCard className="p-8 sm:p-10">
             <div className="grid gap-8 md:grid-cols-3">
               <div className="md:col-span-2">
@@ -490,7 +492,7 @@ export function LandingPage() {
         </section>
 
         {/* FEATURES SECTION */}
-        <section id="features" className="mx-auto max-w-6xl px-4 pb-24 pt-8 sm:px-8">
+        <section id="features" className="pointer-events-auto mx-auto max-w-6xl px-4 pb-24 pt-8 sm:px-8">
           <div className="mb-10 text-center">
             <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-cyan-300">
               Platform Capabilities
@@ -528,7 +530,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        <footer className="border-t border-slate-800/70 bg-obsidian/80 backdrop-blur-md">
+        <footer className="pointer-events-auto border-t border-slate-800/70 bg-obsidian/80 backdrop-blur-md">
           <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-6 text-xs text-slate-400 sm:flex-row sm:px-8">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-cyan-400" />
