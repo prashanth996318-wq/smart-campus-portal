@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckSquare, Plus } from 'lucide-react';
+import { CheckSquare, Plus, QrCode } from 'lucide-react';
 import { AppShell } from '@/layouts/AppShell';
+import { FacultyQrSessionPanel } from '@/components/attendance/FacultyQrSessionPanel';
+import { StudentQrScannerPanel } from '@/components/attendance/StudentQrScannerPanel';
 import {
   EmptyState,
   ErrorBanner,
@@ -34,6 +36,7 @@ export function AttendancePage() {
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState('');
+  const [activeTab, setActiveTab] = useState<'records' | 'qr'>('records');
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -107,34 +110,73 @@ export function AttendancePage() {
       )}
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <select
-          value={statusFilter}
-          onChange={(e) => {
-            setPage(1);
-            setStatusFilter(e.target.value);
-          }}
-          className="cyber-input max-w-xs"
-        >
-          <option value="">All Statuses</option>
-          <option value="present">Present</option>
-          <option value="absent">Absent</option>
-          <option value="late">Late</option>
-          <option value="excused">Excused</option>
-        </select>
-
-        {canMark && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setModalOpen(true)}
-            className="btn-cyber-primary px-4 py-2.5 text-xs"
+            onClick={() => setActiveTab('records')}
+            className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+              activeTab === 'records'
+                ? 'border border-cyan-400/50 bg-cyan-400/15 text-cyan-200'
+                : 'border border-slate-800 bg-navy-950/60 text-slate-400 hover:text-white'
+            }`}
           >
-            <Plus className="h-4 w-4" />
-            Mark Attendance
+            Attendance Records
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('qr')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+              activeTab === 'qr'
+                ? 'border border-cyan-400/50 bg-cyan-400/15 text-cyan-200'
+                : 'border border-slate-800 bg-navy-950/60 text-slate-400 hover:text-white'
+            }`}
+          >
+            <QrCode className="h-3.5 w-3.5" />
+            {canMark ? 'Dynamic QR Session' : 'Scan QR Attendance'}
+          </button>
+        </div>
+
+        {activeTab === 'records' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setPage(1);
+                setStatusFilter(e.target.value);
+              }}
+              className="cyber-input max-w-xs"
+            >
+              <option value="">All Statuses</option>
+              <option value="present">Present</option>
+              <option value="absent">Absent</option>
+              <option value="late">Late</option>
+              <option value="excused">Excused</option>
+            </select>
+
+            {canMark && (
+              <button
+                type="button"
+                onClick={() => setModalOpen(true)}
+                className="btn-cyber-primary px-4 py-2.5 text-xs"
+              >
+                <Plus className="h-4 w-4" />
+                Mark Attendance
+              </button>
+            )}
+          </div>
         )}
       </div>
 
-      {records.length === 0 ? (
+      {activeTab === 'qr' ? (
+        canMark ? (
+          <FacultyQrSessionPanel courses={courses} onAttendanceChanged={load} />
+        ) : (
+          <StudentQrScannerPanel
+            onCheckedIn={load}
+            onViewHistory={() => setActiveTab('records')}
+          />
+        )
+      ) : records.length === 0 ? (
         <EmptyState title="No attendance records" description="Attendance entries will appear here." />
       ) : (
         <div className="glass-panel overflow-hidden rounded-2xl">

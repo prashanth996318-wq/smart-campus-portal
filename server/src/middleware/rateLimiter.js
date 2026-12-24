@@ -33,4 +33,12 @@ const aiLimiter = rateLimit({
   handler: buildLimiterHandler('Too many Campus AI requests. Please wait a moment and try again.'),
 });
 
-module.exports = { apiLimiter, authLimiter, aiLimiter };
+const qrScanLimiter = rateLimit({
+  windowMs: env.rateLimitWindowMs,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: buildLimiterHandler('Too many QR check-in attempts. Please wait a moment and try again.'),
+});
+
+module.exports = { apiLimiter, authLimiter, aiLimiter, qrScanLimiter };

@@ -9,12 +9,24 @@ import {
   type NotificationItem,
 } from '@/services/notificationService';
 
+interface QrCheckInSocketPayload {
+  sessionId: string;
+  totalCheckIns: number;
+  checkIn?: {
+    _id: string;
+    student: { _id: string; name: string; email: string };
+    method: 'qr_camera' | 'session_code';
+    checkedInAt: string;
+  };
+}
+
 interface NotificationContextValue {
   notifications: NotificationItem[];
   unreadCount: number;
   loading: boolean;
   error: string | null;
   realtimeConnected: boolean;
+  lastQrCheckIn: QrCheckInSocketPayload | null;
   categoryFilter: NotificationCategory | 'all';
   setCategoryFilter: (cat: NotificationCategory | 'all') => void;
   refreshNotifications: () => Promise<void>;
@@ -39,6 +51,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const [lastQrCheckIn, setLastQrCheckIn] = useState<QrCheckInSocketPayload | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<NotificationCategory | 'all'>('all');
 
   const socketRef = useRef<Socket | null>(null);
@@ -121,6 +134,12 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       }
     );
 
+    socket.on('qr-session:checkin', (payload: QrCheckInSocketPayload) => {
+      if (payload?.sessionId) {
+        setLastQrCheckIn(payload);
+      }
+    });
+
     return () => {
       socket.disconnect();
       socketRef.current = null;
@@ -176,6 +195,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         loading,
         error,
         realtimeConnected,
+        lastQrCheckIn,
         categoryFilter,
         setCategoryFilter,
         refreshNotifications,
