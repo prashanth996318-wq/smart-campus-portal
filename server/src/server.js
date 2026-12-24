@@ -1,6 +1,8 @@
+const http = require('node:http');
 const { env, validateEnv } = require('./config/env');
 const { connectDB, disconnectDB } = require('./config/db');
 const app = require('./app');
+const { initSocketServer } = require('./realtime/socketServer');
 
 let server;
 
@@ -9,7 +11,10 @@ const startServer = async () => {
     validateEnv({ requireDb: true });
     await connectDB();
 
-    server = app.listen(env.port, () => {
+    const httpServer = http.createServer(app);
+    initSocketServer(httpServer, app.isOriginAllowed);
+
+    server = httpServer.listen(env.port, () => {
       console.log(
         `[SERVER] Smart Campus API running on http://localhost:${env.port} (${env.nodeEnv})`
       );

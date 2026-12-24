@@ -15,26 +15,26 @@ const MAX_STORED_MESSAGES = 40;
 
 const SUGGESTED_PROMPTS = {
   student: [
-    'What is my attendance percentage?',
-    'What is my next scheduled class?',
-    'Show my published exam results',
+    'How many classes do I need to attend to reach 75%?',
+    'Which subject has my lowest attendance?',
+    'Show my recent attendance notifications',
+    'Explain my academic support indicators',
     'Do I have pending fees?',
     'What are the latest notices?',
-    'What is the status of my complaint?',
   ],
   faculty: [
+    'Which students in my assigned courses need attendance support?',
+    'Summarize attendance trends for my courses',
     'What courses am I assigned?',
-    'Summarize attendance for my assigned courses',
-    'Which students in my assigned courses have low attendance?',
     'What is my next scheduled class?',
     'Show recent notices and campus events',
   ],
   admin: [
+    'Show department-wise attendance trends',
+    'Summarize academic support indicators across campus',
     'Generate an overview of campus operations',
-    'Summarize campus attendance',
     'Show total collected and pending fees',
     'Summarize unresolved complaints',
-    'Identify academic management issues using existing data',
   ],
 };
 

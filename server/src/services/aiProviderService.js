@@ -18,6 +18,10 @@ const detectIntents = (text) => {
   const intents = new Set();
 
   if (/attend|miss|absent|present|late|excused|low attendance/.test(q)) intents.add('attendance');
+  if (/recover|target|75%|need to attend|lowest|support|risk|indicator|trend|department-wise/.test(q)) {
+    intents.add('intelligence');
+  }
+  if (/notification|alert|bell|unread/.test(q)) intents.add('notifications');
   if (/timetable|schedule|next class|class today|room|lecture/.test(q)) intents.add('timetable');
   if (/exam|result|grade|mark|score|average|test/.test(q)) intents.add('exams');
   if (/fee|tuition|payment|paid|pending|due|balance|receipt/.test(q)) intents.add('fees');
@@ -61,6 +65,37 @@ const buildDeterministicReply = (role, message, ctx, intents, noticeSuffix = '')
   const lines = [];
 
   if (role === 'student') {
+    if (intents.has('intelligence') && ctx.intelligence) {
+      const intel = ctx.intelligence;
+      if (q.includes('lowest') && intel.courseBreakdown?.length) {
+        const sorted = [...intel.courseBreakdown].sort(
+          (a, b) => a.attendancePercentage - b.attendancePercentage
+        );
+        const low = sorted[0];
+        lines.push(
+          `Your lowest attendance subject is **${low.courseCode} (${low.courseName})** at **${low.attendancePercentage}%** (${low.attended}/${low.total} classes).`
+        );
+      } else if (q.includes('support') || q.includes('indicator') || q.includes('explain')) {
+        const ov = intel.overview;
+        lines.push(
+          `Academic Support Indicator: **${ov.supportPriority.toUpperCase()}**\n` +
+            ov.reasons.map((r) => `• ${r}`).join('\n') +
+            `\nRecommendations:\n` +
+            ov.recommendations.map((r) => `• ${r}`).join('\n')
+        );
+      } else if (intel.overallRecovery) {
+        lines.push(`Attendance Target Status: ${intel.overallRecovery.explanation}`);
+      }
+    }
+    if (intents.has('notifications') && ctx.intelligence) {
+      const alerts = ctx.intelligence.recentAlerts || [];
+      lines.push(
+        alerts.length > 0
+          ? 'Recent Attendance Notifications:\n' +
+              alerts.slice(0, 5).map((a) => `• **${a.title}**: ${a.message}`).join('\n')
+          : 'You have no recent attendance notifications.'
+      );
+    }
     if (intents.has('attendance') && ctx.attendance) {
       const a = ctx.attendance;
       lines.push(
@@ -152,6 +187,28 @@ const buildDeterministicReply = (role, message, ctx, intents, noticeSuffix = '')
           (ctx.assignedCourses.map((c) => `${c.code} (${c.name})`).join(', ') || 'None')
       );
     }
+    if (intents.has('intelligence') && ctx.intelligence) {
+      const intel = ctx.intelligence;
+      if (intel.courseTrends?.length) {
+        lines.push(
+          'Assigned Course Attendance Trends:\n' +
+            intel.courseTrends
+              .map((c) => `• **${c.code} (${c.name})**: ${c.attendancePercentage}% overall (${c.belowMinimumCount} student(s) below ${intel.policy.minimumAttendancePercent}%)`)
+              .join('\n')
+        );
+      }
+      if (intel.studentsNeedingSupport?.length) {
+        lines.push(
+          'Students Needing Attendance Support:\n' +
+            intel.studentsNeedingSupport
+              .slice(0, 6)
+              .map((s) => `• **${s.studentName}** (${s.courseCode}): ${s.attendancePercentage}% — ${s.supportPriority.toUpperCase()} (${s.reasons[0] || ''})`)
+              .join('\n')
+        );
+      } else {
+        lines.push('No students in your assigned courses currently have moderate or high support indicators.');
+      }
+    }
     if (intents.has('attendance') && ctx.attendance) {
       if (ctx.attendance.byCourse.length > 0) {
         lines.push(
@@ -210,6 +267,21 @@ const buildDeterministicReply = (role, message, ctx, intents, noticeSuffix = '')
       lines.push(
         `Campus Totals: **${t.students}** students, **${t.faculty}** faculty, **${t.departments}** departments, **${t.courses}** active courses, **${t.users}** portal users.`
       );
+    }
+    if (intents.has('intelligence') && ctx.intelligence) {
+      const intel = ctx.intelligence;
+      const dist = intel.distribution;
+      lines.push(
+        `Campus Academic Support Indicators: **${dist.high}** High, **${dist.moderate}** Moderate, **${dist.low}** Low, **${dist.insufficient_data}** Insufficient Data.`
+      );
+      if (intel.departmentSummaries?.length) {
+        lines.push(
+          'Department-wise Attendance Trends:\n' +
+            intel.departmentSummaries
+              .map((d) => `• **${d.code} (${d.name})**: ${d.attendancePercentage}% (${d.attendedRecords}/${d.totalRecords})`)
+              .join('\n')
+        );
+      }
     }
     if (intents.has('attendance') && ctx.attendance) {
       lines.push(

@@ -5,6 +5,7 @@ import {
   Award,
   Bell,
   BookOpen,
+  Brain,
   Building2,
   CalendarDays,
   CheckSquare,
@@ -25,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { BrandMark } from '@/components/ui/BrandMark';
+import { NotificationBell } from '@/components/notifications/NotificationBell';
 import type { UserRole } from '@/types/auth';
 
 const CampusOrb = lazy(() =>
@@ -46,6 +48,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Students', to: '/portal/students', icon: GraduationCap, roles: ['admin', 'faculty'] },
   { label: 'Faculty & Depts', to: '/portal/academics', icon: Building2, roles: ['admin', 'faculty', 'student'] },
   { label: 'Attendance', to: '/portal/attendance', icon: CheckSquare, roles: ['admin', 'faculty', 'student'] },
+  { label: 'Intelligence', to: '/portal/intelligence', icon: Brain, roles: ['admin', 'faculty', 'student'] },
   { label: 'Timetable', to: '/portal/timetable', icon: CalendarDays, roles: ['admin', 'faculty', 'student'] },
   { label: 'Exams & Results', to: '/portal/exams', icon: Award, roles: ['admin', 'faculty', 'student'] },
   { label: 'Fees', to: '/portal/fees', icon: CreditCard, roles: ['admin', 'student'] },
@@ -222,6 +225,7 @@ export function AppShell({
             </div>
 
             <div className="flex items-center gap-3">
+              <NotificationBell />
               <div className="hidden text-right sm:block">
                 <p className="font-display text-sm font-semibold text-white">{user?.name}</p>
                 <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-cyan-300">

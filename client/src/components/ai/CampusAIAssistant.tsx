@@ -15,6 +15,7 @@ import { aiService, type AIChatMessage } from '@/services/aiService';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/context/ToastContext';
 import { extractApiErrorMessage } from '@/utils/validation';
+import { SafeMarkdownText } from '@/utils/safeMarkdown';
 
 export function CampusAIAssistant() {
   const { user } = useAuth();
@@ -209,7 +210,7 @@ export function CampusAIAssistant() {
                             : 'border border-slate-700/80 bg-navy-950/85 text-slate-200'
                         }`}
                       >
-                        {m.content}
+                        {isUser ? m.content : <SafeMarkdownText content={m.content} />}
 
                         {!isUser && (
                           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2">

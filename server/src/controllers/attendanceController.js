@@ -5,6 +5,26 @@ const User = require('../models/User');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, sendPaginatedResponse } = require('../utils/pagination');
+const { notifyAttendanceChange } = require('../services/notificationService');
+const { getAcademicConfig, computeCreditedAttended } = require('../services/academicIntelligenceService');
+
+const getStudentOverallPct = async (studentId) => {
+  const [rows, cfg] = await Promise.all([
+    Attendance.find({ student: studentId }).select('status'),
+    getAcademicConfig(),
+  ]);
+  if (rows.length === 0) return null;
+  const counts = rows.reduce(
+    (acc, r) => {
+      acc.total += 1;
+      acc[r.status] = (acc[r.status] || 0) + 1;
+      return acc;
+    },
+    { total: 0, present: 0, absent: 0, late: 0, excused: 0 }
+  );
+  const attended = computeCreditedAttended(counts, cfg);
+  return Math.round((attended / counts.total) * 10000) / 100;
+};
 
 const ATTENDANCE_POPULATE = [
   { path: 'course', select: 'code name semester department faculty' },
@@ -241,7 +261,7 @@ const getAttendanceReport = asyncHandler(async (req, res) => {
 const markAttendance = asyncHandler(async (req, res) => {
   const { course, student, date, status, remarks } = req.body;
 
-  await ensureCourseAccess(req.user, course);
+  const courseDoc = await ensureCourseAccess(req.user, course);
 
   const studentUser = await User.findById(student);
   if (!studentUser || studentUser.role !== 'student') {
@@ -256,6 +276,8 @@ const markAttendance = asyncHandler(async (req, res) => {
     );
   }
 
+  const previousOverallPct = await getStudentOverallPct(student);
+
   const record = await Attendance.create({
     course,
     student,
@@ -263,6 +285,14 @@ const markAttendance = asyncHandler(async (req, res) => {
     status,
     markedBy: req.user._id,
     remarks: remarks || '',
+  });
+
+  await notifyAttendanceChange({
+    action: 'mark',
+    record,
+    courseDoc,
+    markedByUser: req.user,
+    previousOverallPct,
   });
 
   const populated = await record.populate(ATTENDANCE_POPULATE);
@@ -280,7 +310,7 @@ const markAttendance = asyncHandler(async (req, res) => {
 const markBulkAttendance = asyncHandler(async (req, res) => {
   const { course, date, records } = req.body;
 
-  await ensureCourseAccess(req.user, course);
+  const courseDoc = await ensureCourseAccess(req.user, course);
 
   const studentIds = records.map((r) => String(r.student));
   if (new Set(studentIds).size !== studentIds.length) {
@@ -309,6 +339,13 @@ const markBulkAttendance = asyncHandler(async (req, res) => {
     );
   }
 
+  const prevPctMap = new Map();
+  await Promise.all(
+    studentIds.map(async (sid) => {
+      prevPctMap.set(sid, await getStudentOverallPct(sid));
+    })
+  );
+
   const docs = records.map((r) => ({
     course,
     student: r.student,
@@ -319,6 +356,18 @@ const markBulkAttendance = asyncHandler(async (req, res) => {
   }));
 
   const inserted = await Attendance.insertMany(docs, { ordered: true });
+
+  await Promise.all(
+    inserted.map((rec) =>
+      notifyAttendanceChange({
+        action: 'bulk',
+        record: rec,
+        courseDoc,
+        markedByUser: req.user,
+        previousOverallPct: prevPctMap.get(String(rec.student)) ?? null,
+      })
+    )
+  );
 
   return res.status(201).json({
     success: true,
@@ -336,12 +385,29 @@ const updateAttendance = asyncHandler(async (req, res) => {
     throw ApiError.notFound('Attendance record not found.');
   }
 
-  await ensureCourseAccess(req.user, record.course);
+  const courseDoc = await ensureCourseAccess(req.user, record.course);
+
+  const previousStatus = record.status;
+  const previousOverallPct =
+    req.body.status !== undefined && req.body.status !== previousStatus
+      ? await getStudentOverallPct(record.student)
+      : null;
 
   if (req.body.status !== undefined) record.status = req.body.status;
   if (req.body.remarks !== undefined) record.remarks = req.body.remarks;
   record.markedBy = req.user._id;
   await record.save();
+
+  if (previousStatus !== record.status) {
+    await notifyAttendanceChange({
+      action: 'correction',
+      record,
+      previousStatus,
+      courseDoc,
+      markedByUser: req.user,
+      previousOverallPct,
+    });
+  }
 
   const populated = await record.populate(ATTENDANCE_POPULATE);
 
@@ -361,8 +427,24 @@ const deleteAttendance = asyncHandler(async (req, res) => {
     throw ApiError.notFound('Attendance record not found.');
   }
 
-  await ensureCourseAccess(req.user, record.course);
+  const courseDoc = await ensureCourseAccess(req.user, record.course);
+  const snapshot = {
+    _id: record._id,
+    course: record.course,
+    student: record.student,
+    date: record.date,
+    status: record.status,
+  };
+  const previousOverallPct = await getStudentOverallPct(record.student);
   await record.deleteOne();
+
+  await notifyAttendanceChange({
+    action: 'delete',
+    record: snapshot,
+    courseDoc,
+    markedByUser: req.user,
+    previousOverallPct,
+  });
 
   return res.status(200).json({
     success: true,

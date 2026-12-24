@@ -25,6 +25,8 @@ const complaintRoutes = require('./routes/complaintRoutes');
 const userRoutes = require('./routes/userRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
 const aiRoutes = require('./routes/aiRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
+const intelligenceRoutes = require('./routes/intelligenceRoutes');
 
 const app = express();
 
@@ -126,9 +128,13 @@ app.use('/api/v1/complaints', complaintRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);
 app.use('/api/v1/ai', aiRoutes);
+app.use('/api/v1/notifications', notificationRoutes);
+app.use('/api/v1/intelligence', intelligenceRoutes);
 
 // 404 & centralized error handling
 app.use(notFoundHandler);
 app.use(errorHandler);
+
+app.isOriginAllowed = isOriginAllowed;
 
 module.exports = app;

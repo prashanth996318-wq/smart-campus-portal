@@ -11,6 +11,11 @@ const Notice = require('../models/Notice');
 const Event = require('../models/Event');
 const Complaint = require('../models/Complaint');
 const User = require('../models/User');
+const {
+  getStudentIntelligence,
+  getFacultyIntelligence,
+  getAdminIntelligence,
+} = require('./academicIntelligenceService');
 
 const DAYS_ORDERED = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
@@ -660,9 +665,21 @@ const getAdminContext = async (intents) => {
 };
 
 const getAuthorizedCampusContext = async (user, intents) => {
-  if (user.role === 'student') return getStudentContext(user, intents);
-  if (user.role === 'faculty') return getFacultyContext(user, intents);
-  return getAdminContext(intents);
+  let ctx;
+  if (user.role === 'student') ctx = await getStudentContext(user, intents);
+  else if (user.role === 'faculty') ctx = await getFacultyContext(user, intents);
+  else ctx = await getAdminContext(intents);
+
+  if (intents.has('intelligence') || intents.has('notifications') || intents.has('attendance')) {
+    if (user.role === 'student') {
+      ctx.intelligence = await getStudentIntelligence(user._id);
+    } else if (user.role === 'faculty') {
+      ctx.intelligence = await getFacultyIntelligence(user._id);
+    } else {
+      ctx.intelligence = await getAdminIntelligence({ page: 1, limit: 5 });
+    }
+  }
+  return ctx;
 };
 
 module.exports = { getAuthorizedCampusContext };
