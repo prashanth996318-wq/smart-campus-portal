@@ -20,7 +20,7 @@ type RetriableConfig = InternalAxiosRequestConfig & { _retry?: boolean };
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true,
-  timeout: 15000,
+  timeout: 45000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -98,7 +98,7 @@ apiClient.interceptors.response.use(
         const refreshRes = await axios.post<ApiResponse<{ accessToken: string; refreshToken: string }>>(
           `${API_BASE_URL}/auth/refresh`,
           storedRefresh ? { refreshToken: storedRefresh } : {},
-          { withCredentials: true, timeout: 10000 }
+          { withCredentials: true, timeout: 30000 }
         );
 
         const { accessToken, refreshToken } = refreshRes.data.data;

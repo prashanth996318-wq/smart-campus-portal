@@ -43,6 +43,9 @@ export function extractApiErrorMessage(err: unknown, fallback = 'Something went 
       return data.errors[0].message;
     }
     if (data?.message) return data.message;
+    if (maybeAxios.message?.toLowerCase().includes('timeout')) {
+      return 'Server is waking up from sleep. Please click Sign In again in a few seconds.';
+    }
     if (maybeAxios.message === 'Network Error') {
       return import.meta.env.PROD
         ? 'Unable to reach the Smart Campus API server. Check VITE_API_URL and backend status.'
