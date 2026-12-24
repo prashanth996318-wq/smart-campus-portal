@@ -30,6 +30,9 @@ import type { UserRole } from '@/types/auth';
 const CampusOrb = lazy(() =>
   import('@/components/3d/CampusOrb').then((m) => ({ default: m.CampusOrb }))
 );
+const CampusAIAssistant = lazy(() =>
+  import('@/components/ai/CampusAIAssistant').then((m) => ({ default: m.CampusAIAssistant }))
+);
 
 interface NavItem {
   label: string;
@@ -246,6 +249,10 @@ export function AppShell({
           </motion.div>
         </main>
       </div>
+
+      <Suspense fallback={null}>
+        <CampusAIAssistant />
+      </Suspense>
     </div>
   );
 }

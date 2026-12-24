@@ -24,6 +24,7 @@ const eventRoutes = require('./routes/eventRoutes');
 const complaintRoutes = require('./routes/complaintRoutes');
 const userRoutes = require('./routes/userRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
+const aiRoutes = require('./routes/aiRoutes');
 
 const app = express();
 
@@ -39,12 +40,25 @@ app.use(
   })
 );
 
+const isOriginAllowed = (origin) => {
+  if (!origin) return true;
+  const normalized = origin.replace(/\/+$/, '');
+  return env.clientOrigins.some((allowed) => {
+    if (allowed === normalized) return true;
+    if (allowed.startsWith('https://*.')) {
+      const suffix = allowed.slice('https://*'.length); // e.g. ".vercel.app"
+      return normalized.startsWith('https://') && normalized.endsWith(suffix);
+    }
+    return false;
+  });
+};
+
 // CORS configuration with explicit origin allowlist
 app.use(
   cors({
     origin(origin, callback) {
       // Allow server-to-server / Postman / curl requests with no Origin header
-      if (!origin || env.clientOrigins.includes(origin)) {
+      if (isOriginAllowed(origin)) {
         return callback(null, true);
       }
       const err = new Error(`Origin ${origin} is not allowed by CORS policy.`);
@@ -111,6 +125,7 @@ app.use('/api/v1/events', eventRoutes);
 app.use('/api/v1/complaints', complaintRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);
+app.use('/api/v1/ai', aiRoutes);
 
 // 404 & centralized error handling
 app.use(notFoundHandler);

@@ -25,4 +25,12 @@ const authLimiter = rateLimit({
   handler: buildLimiterHandler('Too many authentication attempts. Please try again later.'),
 });
 
-module.exports = { apiLimiter, authLimiter };
+const aiLimiter = rateLimit({
+  windowMs: env.rateLimitWindowMs,
+  max: env.aiRateLimitMax,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: buildLimiterHandler('Too many Campus AI requests. Please wait a moment and try again.'),
+});
+
+module.exports = { apiLimiter, authLimiter, aiLimiter };

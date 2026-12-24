@@ -71,7 +71,17 @@ export function StudentDashboard() {
             <StatCard
               label="Attendance"
               value={`${data.attendanceSummary.attendancePercentage}%`}
-              hint={`${data.attendanceSummary.present}/${data.attendanceSummary.total} classes`}
+              hint={`${
+                data.attendanceSummary.present +
+                data.attendanceSummary.late +
+                data.attendanceSummary.excused
+              }/${data.attendanceSummary.total} attended${
+                data.attendanceSummary.late + data.attendanceSummary.excused > 0
+                  ? ` (${data.attendanceSummary.present} present, ${
+                      data.attendanceSummary.late + data.attendanceSummary.excused
+                    } late/excused)`
+                  : ''
+              }`}
               icon={CheckSquare}
               accent="cyan"
             />

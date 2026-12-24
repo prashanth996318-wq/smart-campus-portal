@@ -7,7 +7,7 @@ const parseOrigins = (value) => {
   if (!value) return ['http://localhost:5173'];
   return value
     .split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 };
 
@@ -26,6 +26,11 @@ const env = {
   rateLimitWindowMs: Number.parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000', 10),
   rateLimitMax: Number.parseInt(process.env.RATE_LIMIT_MAX || '300', 10),
   authRateLimitMax: Number.parseInt(process.env.AUTH_RATE_LIMIT_MAX || '25', 10),
+  aiProvider: (process.env.AI_PROVIDER || 'gemini').trim().toLowerCase(),
+  aiApiKey: (process.env.AI_API_KEY || '').trim(),
+  aiModel: (process.env.AI_MODEL || 'gemini-2.5-flash').trim(),
+  aiTimeoutMs: Number.parseInt(process.env.AI_TIMEOUT_MS || '12000', 10),
+  aiRateLimitMax: Number.parseInt(process.env.AI_RATE_LIMIT_MAX || '30', 10),
 };
 
 const validateEnv = ({ requireDb = true } = {}) => {
