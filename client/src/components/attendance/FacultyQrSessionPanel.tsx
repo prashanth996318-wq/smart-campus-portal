@@ -19,7 +19,7 @@ export function FacultyQrSessionPanel({
   onAttendanceChanged: () => void;
 }) {
   const toast = useToast();
-  const { lastQrCheckIn } = useNotifications();
+  const { lastQrCheckIn, realtimeConnected } = useNotifications();
 
   const [courseId, setCourseId] = useState(courses[0]?._id || '');
   const [section, setSection] = useState('A');
@@ -57,7 +57,7 @@ export function FacultyQrSessionPanel({
 
   useEffect(() => {
     loadLatestActive();
-  }, [loadLatestActive]);
+  }, [loadLatestActive, realtimeConnected]);
 
   // Real-time Socket.IO check-in updates for this faculty session
   useEffect(() => {

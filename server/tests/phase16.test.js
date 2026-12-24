@@ -293,5 +293,126 @@ describe(
       sockStu.disconnect();
       sockFac.disconnect();
     });
+
+    it('Verifies section restriction, previous-nonce grace, expired session release, manual conflict & partial failure rollback', async () => {
+      // 1. Section restriction: studentEnrolled is Section A; starting Section B session must reject studentEnrolled (403)
+      const secBSess = await api('/api/v1/attendance/qr/sessions', {
+        method: 'POST',
+        token: tokenFacA,
+        body: {
+          course: String(course._id),
+          date: '2026-12-25',
+          section: 'B',
+          allowCodeFallback: false,
+        },
+      });
+      assert.equal(secBSess.status, 201);
+      const secBId = secBSess.body.data.session._id;
+      const secBTokenV1 = secBSess.body.data.qrToken;
+
+      const wrongSec = await api('/api/v1/attendance/qr/scan', {
+        method: 'POST',
+        token: tokenStuEnrolled,
+        body: { qrToken: secBTokenV1 },
+      });
+      assert.equal(wrongSec.status, 403);
+
+      // allowCodeFallback: false must reject sessionCode with 403
+      const disabledCode = await api('/api/v1/attendance/qr/scan', {
+        method: 'POST',
+        token: tokenStuEnrolled,
+        body: { sessionCode: secBSess.body.data.session.sessionCode },
+      });
+      assert.equal(disabledCode.status, 403);
+
+      // 2. Expired session automatically releases active-session uniqueness
+      await AttendanceSession.updateOne({ _id: secBId }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+      const newSecBSess = await api('/api/v1/attendance/qr/sessions', {
+        method: 'POST',
+        token: tokenFacA,
+        body: { course: String(course._id), date: '2026-12-25', section: 'B' },
+      });
+      assert.equal(newSecBSess.status, 201);
+      await api(`/api/v1/attendance/qr/sessions/${newSecBSess.body.data.session._id}/close`, {
+        method: 'PATCH',
+        token: tokenFacA,
+      });
+
+      // 3. Previous-nonce 5s grace window works on Section A session
+      const secASess = await api('/api/v1/attendance/qr/sessions', {
+        method: 'POST',
+        token: tokenFacA,
+        body: { course: String(course._id), date: '2026-12-26', section: 'A' },
+      });
+      assert.equal(secASess.status, 201);
+      const tokenGraceV1 = secASess.body.data.qrToken;
+      await api(`/api/v1/attendance/qr/sessions/${secASess.body.data.session._id}/rotate`, {
+        method: 'POST',
+        token: tokenFacA,
+      });
+
+      // 4. Partial DB failure during QrCheckIn.create rolls back Attendance atomically
+      const origQrCreate = QrCheckIn.create.bind(QrCheckIn);
+      QrCheckIn.create = async () => {
+        throw new Error('Simulated partial QrCheckIn write failure');
+      };
+      let failedScan;
+      try {
+        failedScan = await api('/api/v1/attendance/qr/scan', {
+          method: 'POST',
+          token: tokenStuEnrolled,
+          body: { qrToken: tokenGraceV1 },
+        });
+      } finally {
+        QrCheckIn.create = origQrCreate;
+      }
+      assert.equal(failedScan.status, 500);
+      const orphanCount = await Attendance.countDocuments({
+        course: course._id,
+        student: studentEnrolled._id,
+        date: Attendance.normalizeUtcDate('2026-12-26'),
+      });
+      assert.equal(orphanCount, 0, 'Attendance must be rolled back if QrCheckIn fails');
+
+      // Now grace-window scan succeeds (201)
+      const graceOk = await api('/api/v1/attendance/qr/scan', {
+        method: 'POST',
+        token: tokenStuEnrolled,
+        body: { qrToken: tokenGraceV1 },
+      });
+      assert.equal(graceOk.status, 201);
+      await api(`/api/v1/attendance/qr/sessions/${secASess.body.data.session._id}/close`, {
+        method: 'PATCH',
+        token: tokenFacA,
+      });
+
+      // 5. Manual attendance conflict prevents duplicate QR check-in
+      const manualRes = await api('/api/v1/attendance', {
+        method: 'POST',
+        token: tokenFacA,
+        body: {
+          course: String(course._id),
+          student: String(studentEnrolled._id),
+          date: '2026-12-27',
+          status: 'present',
+        },
+      });
+      assert.equal(manualRes.status, 201);
+      const sess27 = await api('/api/v1/attendance/qr/sessions', {
+        method: 'POST',
+        token: tokenFacA,
+        body: { course: String(course._id), date: '2026-12-27', section: 'A' },
+      });
+      const dupManualScan = await api('/api/v1/attendance/qr/scan', {
+        method: 'POST',
+        token: tokenStuEnrolled,
+        body: { qrToken: sess27.body.data.qrToken },
+      });
+      assert.equal(dupManualScan.status, 409);
+      await api(`/api/v1/attendance/qr/sessions/${sess27.body.data.session._id}/close`, {
+        method: 'PATCH',
+        token: tokenFacA,
+      });
+    });
   }
 );

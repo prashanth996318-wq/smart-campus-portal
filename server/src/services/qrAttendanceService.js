@@ -87,10 +87,20 @@ const verifyQrToken = (token) => {
   return payload;
 };
 
-const ensureStudentEnrolled = async (studentId, courseDoc) => {
+const ensureStudentEnrolled = async (studentId, courseDoc, session) => {
   const profile = await StudentProfile.findOne({ user: studentId });
   if (!profile) {
     throw ApiError.forbidden('Student academic profile not found for enrollment verification.');
+  }
+
+  if (
+    session?.section &&
+    profile.section &&
+    String(profile.section).toUpperCase().trim() !== String(session.section).toUpperCase().trim()
+  ) {
+    throw ApiError.forbidden(
+      `This attendance session is restricted to Section ${session.section}.`
+    );
   }
 
   if (Array.isArray(profile.courses) && profile.courses.length > 0) {
@@ -157,7 +167,7 @@ const processStudentCheckIn = async ({
     throw ApiError.notFound('Course not found for this attendance session.');
   }
 
-  await ensureStudentEnrolled(studentUser._id, courseDoc);
+  await ensureStudentEnrolled(studentUser._id, courseDoc, session);
 
   // Prevent duplicate attendance (manual or QR) for same student + course + date
   const existingAtt = await Attendance.findOne({
