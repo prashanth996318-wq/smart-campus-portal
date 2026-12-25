@@ -293,7 +293,7 @@ const getOverviewReport = async (user, filters = {}) => {
       },
     ]),
     DigitalIdentity.countDocuments({ status: 'active', expiresAt: { $gt: new Date() } }),
-    IssuedCertificate.countDocuments({ status: 'issued' }),
+    IssuedCertificate.countDocuments({}),
   ]);
 
   const attRow = attAgg[0] || { total: 0, present: 0, absent: 0, late: 0, excused: 0 };
@@ -1563,13 +1563,67 @@ const getCredentialsReport = async (user, filters = {}, { forExport = false } = 
     IssuedCertificate.aggregate([
       { $match: certMatch },
       {
+        $lookup: {
+          from: 'users',
+          localField: 'student',
+          foreignField: '_id',
+          as: 'studentUser',
+        },
+      },
+      { $unwind: { path: '$studentUser', preserveNullAndEmptyArrays: true } },
+      {
+        $addFields: {
+          resolvedStudentName: {
+            $ifNull: [
+              '$snapshot.recipientName',
+              { $ifNull: ['$snapshot.studentName', { $ifNull: ['$studentUser.name', 'N/A'] }] },
+            ],
+          },
+          isExpiredCert: {
+            $or: [
+              { $eq: ['$status', 'expired'] },
+              {
+                $and: [
+                  { $eq: ['$status', 'valid'] },
+                  { $ne: ['$expiresAt', null] },
+                  { $lte: ['$expiresAt', now] },
+                ],
+              },
+            ],
+          },
+        },
+      },
+      ...(filters.search
+        ? [
+            {
+              $match: {
+                $or: [
+                  { certificateNumber: new RegExp(escapeRegex(filters.search), 'i') },
+                  { resolvedStudentName: new RegExp(escapeRegex(filters.search), 'i') },
+                  { 'snapshot.registrationNo': new RegExp(escapeRegex(filters.search), 'i') },
+                  { 'snapshot.title': new RegExp(escapeRegex(filters.search), 'i') },
+                ],
+              },
+            },
+          ]
+        : []),
+      {
         $facet: {
           summary: [
             {
               $group: {
                 _id: null,
                 total: { $sum: 1 },
-                issued: { $sum: { $cond: [{ $eq: ['$status', 'issued'] }, 1, 0] } },
+                valid: {
+                  $sum: {
+                    $cond: [
+                      { $and: [{ $eq: ['$status', 'valid'] }, { $eq: ['$isExpiredCert', false] }] },
+                      1,
+                      0,
+                    ],
+                  },
+                },
+                expired: { $sum: { $cond: ['$isExpiredCert', 1, 0] } },
                 revoked: { $sum: { $cond: [{ $eq: ['$status', 'revoked'] }, 1, 0] } },
               },
             },
@@ -1585,11 +1639,11 @@ const getCredentialsReport = async (user, filters = {}, { forExport = false } = 
             {
               $project: {
                 certificateNumber: 1,
-                studentName: '$snapshot.studentName',
+                studentName: '$resolvedStudentName',
                 registrationNo: '$snapshot.registrationNo',
                 title: '$snapshot.title',
                 category: '$snapshot.category',
-                status: 1,
+                status: { $cond: ['$isExpiredCert', 'expired', '$status'] },
                 issuedAt: 1,
               },
             },
@@ -1606,7 +1660,7 @@ const getCredentialsReport = async (user, filters = {}, { forExport = false } = 
     return acc;
   }, {});
   const totalRequests = Object.values(reqMap).reduce((s, v) => s + v, 0);
-  const certSum = certFacet[0]?.summary?.[0] || { total: 0, issued: 0, revoked: 0 };
+  const certSum = certFacet[0]?.summary?.[0] || { total: 0, valid: 0, expired: 0, revoked: 0 };
 
   return {
     reportType: 'credentials',
@@ -1620,7 +1674,9 @@ const getCredentialsReport = async (user, filters = {}, { forExport = false } = 
       certificateRequestsPending: (reqMap.pending || 0) + (reqMap.under_review || 0),
       certificateRequestsApproved: reqMap.approved || 0,
       certificateRequestsRejected: reqMap.rejected || 0,
-      certificatesIssued: certSum.issued,
+      certificatesIssued: certSum.total,
+      certificatesValid: certSum.valid,
+      certificatesExpired: certSum.expired,
       certificatesRevoked: certSum.revoked,
     },
     charts: {

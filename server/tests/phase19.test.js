@@ -31,6 +31,8 @@ const Exam = require('../src/models/Exam');
 const ExamResult = require('../src/models/ExamResult');
 const FeeRecord = require('../src/models/FeeRecord');
 const Complaint = require('../src/models/Complaint');
+const CertificateRequest = require('../src/models/CertificateRequest');
+const IssuedCertificate = require('../src/models/IssuedCertificate');
 const { signAccessToken } = require('../src/utils/jwt');
 const { reportQuerySchema } = require('../src/validators/reportValidators');
 const {
@@ -173,6 +175,8 @@ describe(
       results: [],
       fees: [],
       complaints: [],
+      certRequests: [],
+      issuedCerts: [],
     };
     const stamp = `p19_${Date.now()}`;
     let adminToken;
@@ -379,6 +383,62 @@ describe(
         resolvedAt: new Date(Date.now() + 2 * 3600 * 1000),
       });
       createdIds.complaints.push(cmp._id);
+
+      const [creq1, creq2] = await Promise.all([
+        CertificateRequest.create({
+          student: stu1User._id,
+          category: 'bonafide',
+          title: `Bonafide ${stamp}`,
+          purpose: 'Scholarship verification',
+          status: 'issued',
+        }),
+        CertificateRequest.create({
+          student: stu2User._id,
+          category: 'participation',
+          title: `Participation ${stamp}`,
+          purpose: 'Hackathon certificate',
+          status: 'revoked',
+        }),
+      ]);
+      createdIds.certRequests.push(creq1._id, creq2._id);
+
+      const [ic1, ic2] = await Promise.all([
+        IssuedCertificate.create({
+          request: creq1._id,
+          student: stu1User._id,
+          certificateNumber: `SC-CERT-T1-${stamp.slice(-6)}`,
+          verificationId: `p19c1_${stamp}`.padEnd(32, '0').slice(0, 32),
+          category: 'bonafide',
+          status: 'valid',
+          issuedBy: adminUser._id,
+          snapshot: {
+            title: `Bonafide ${stamp}`,
+            recipientName: 'Ananya Sharma Test',
+            registrationNo: `ENR-T1-${stamp.slice(-4)}`,
+            departmentName: 'Computer Science',
+            category: 'bonafide',
+            description: 'Valid bonafide certificate',
+          },
+        }),
+        IssuedCertificate.create({
+          request: creq2._id,
+          student: stu2User._id,
+          certificateNumber: `SC-CERT-T2-${stamp.slice(-6)}`,
+          verificationId: `p19c2_${stamp}`.padEnd(32, '0').slice(0, 32),
+          category: 'participation',
+          status: 'revoked',
+          issuedBy: adminUser._id,
+          snapshot: {
+            title: `Participation ${stamp}`,
+            recipientName: 'Revoked Student Test',
+            registrationNo: `ENR-T2-${stamp.slice(-4)}`,
+            departmentName: 'Computer Science',
+            category: 'participation',
+            description: 'Revoked certificate',
+          },
+        }),
+      ]);
+      createdIds.issuedCerts.push(ic1._id, ic2._id);
     });
 
     after(async () => {
@@ -390,6 +450,8 @@ describe(
         Exam.deleteMany({ _id: { $in: createdIds.exams } }),
         FeeRecord.deleteMany({ _id: { $in: createdIds.fees } }),
         Complaint.deleteMany({ _id: { $in: createdIds.complaints } }),
+        IssuedCertificate.deleteMany({ _id: { $in: createdIds.issuedCerts } }),
+        CertificateRequest.deleteMany({ _id: { $in: createdIds.certRequests } }),
         StudentProfile.deleteMany({ _id: { $in: createdIds.studentProfiles } }),
         FacultyProfile.deleteMany({ _id: { $in: createdIds.facultyProfiles } }),
         Course.deleteMany({ _id: { $in: createdIds.courses } }),
@@ -465,6 +527,24 @@ describe(
       assert.ok(csvText.includes('5000.00'));
       assert.ok(csvText.includes('1500.00'));
       assert.ok(csvText.includes('3500.00'));
+    });
+
+    it('Accurately counts issued/valid/revoked certificates and maps snapshot.recipientName in UI and CSV', async () => {
+      const credRes = await api(`/api/v1/reports/credentials?search=${stamp}`, { token: adminToken });
+      assert.equal(credRes.status, 200);
+      assert.equal(credRes.body.data.summary.certificatesIssued, 2);
+      assert.equal(credRes.body.data.summary.certificatesValid, 1);
+      assert.equal(credRes.body.data.summary.certificatesRevoked, 1);
+
+      const validRow = credRes.body.data.items.find((r) => r.status === 'valid');
+      assert.ok(validRow);
+      assert.equal(validRow.studentName, 'Ananya Sharma Test');
+
+      const credCsv = await api(`/api/v1/reports/credentials/export/csv?search=${stamp}`, { token: adminToken });
+      assert.equal(credCsv.status, 200);
+      const csvText = credCsv.buffer.toString('utf8');
+      assert.ok(csvText.includes('Ananya Sharma Test'));
+      assert.ok(csvText.includes('Revoked Student Test'));
     });
   }
 );

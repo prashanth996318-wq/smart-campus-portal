@@ -833,7 +833,13 @@ export function ReportsPage() {
                 <StatCard label="Active Digital IDs" value={summary.digitalIdsActive ?? 0} hint={`Total Issued: ${summary.digitalIdsTotal ?? 0}`} icon={BadgeCheck} accent="cyan" />
                 <StatCard label="Expired / Revoked IDs" value={`${summary.digitalIdsExpired ?? 0} / ${summary.digitalIdsRevoked ?? 0}`} icon={BadgeCheck} accent="rose" />
                 <StatCard label="Certificate Requests" value={summary.certificateRequestsTotal ?? 0} hint={`Pending: ${summary.certificateRequestsPending ?? 0}`} icon={Award} accent="amber" />
-                <StatCard label="Issued Certificates" value={summary.certificatesIssued ?? 0} hint={`Revoked: ${summary.certificatesRevoked ?? 0}`} icon={Award} accent="emerald" />
+                <StatCard
+                  label="Issued Certificates"
+                  value={summary.certificatesIssued ?? 0}
+                  hint={`Valid: ${summary.certificatesValid ?? 0} | Revoked: ${summary.certificatesRevoked ?? 0}`}
+                  icon={Award}
+                  accent="emerald"
+                />
               </div>
 
               <DataTable
@@ -845,7 +851,7 @@ export function ReportsPage() {
                   r.registrationNo,
                   r.title,
                   r.category,
-                  <StatusBadge key={r.certificateNumber} status={r.status === 'issued' ? 'active' : r.status} />,
+                  <StatusBadge key={r.certificateNumber} status={r.status} />,
                 ])}
                 pagination={pagination}
                 onPageChange={handlePageChange}

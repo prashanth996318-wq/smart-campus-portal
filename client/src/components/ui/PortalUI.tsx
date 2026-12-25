@@ -53,7 +53,7 @@ export function StatusBadge({ status }: { status?: string | null }) {
   const normalized = safeStatus.toLowerCase();
   let cls = 'border-slate-600/60 bg-slate-800/70 text-slate-200';
   if (
-    ['paid', 'present', 'resolved', 'published', 'active', 'a+', 'a'].includes(normalized)
+    ['paid', 'present', 'resolved', 'published', 'active', 'valid', 'a+', 'a'].includes(normalized)
   ) {
     cls = 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300';
   } else if (

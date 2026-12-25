@@ -276,7 +276,10 @@ const buildExportDataset = (reportType, data) => {
           ['Digital IDs (Active/Total)', `${summary.digitalIdsActive ?? 0} / ${summary.digitalIdsTotal ?? 0}`],
           ['Expired / Revoked IDs', `${summary.digitalIdsExpired ?? 0} / ${summary.digitalIdsRevoked ?? 0}`],
           ['Certificate Requests', String(summary.certificateRequestsTotal ?? 0)],
-          ['Issued / Revoked Certs', `${summary.certificatesIssued ?? 0} / ${summary.certificatesRevoked ?? 0}`],
+          [
+            'Issued / Valid / Revoked Certs',
+            `${summary.certificatesIssued ?? 0} / ${summary.certificatesValid ?? 0} / ${summary.certificatesRevoked ?? 0}`,
+          ],
         ],
         columns: [
           { key: 'certificateNumber', label: 'Certificate No', width: 105 },
@@ -288,6 +291,7 @@ const buildExportDataset = (reportType, data) => {
         ],
         rows: (data.items || []).map((r) => ({
           ...r,
+          studentName: r.studentName || r.recipientName || 'N/A',
           issuedAt: formatDateShort(r.issuedAt),
         })),
       };
