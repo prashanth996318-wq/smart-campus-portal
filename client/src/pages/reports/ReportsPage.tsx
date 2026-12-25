@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -107,9 +107,11 @@ export function ReportsPage() {
   // Student hypothetical planner inputs
   const [plannerTarget, setPlannerTarget] = useState(75);
   const [plannerRemaining, setPlannerRemaining] = useState<string>('');
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
     setActiveTab(tabs[0].id);
+    setData(null);
   }, [tabs]);
 
   useEffect(() => {
@@ -129,6 +131,7 @@ export function ReportsPage() {
 
   const loadReport = useCallback(async () => {
     if (!user) return;
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -140,11 +143,18 @@ export function ReportsPage() {
         }
       }
       const res = await reportService.fetchReport(activeTab, params);
-      setData(res);
+      if (seq === requestSeqRef.current) {
+        setData(res);
+      }
     } catch (err) {
-      setError(extractApiErrorMessage(err, 'Failed to load report data.'));
+      if (seq === requestSeqRef.current) {
+        setData(null);
+        setError(extractApiErrorMessage(err, 'Failed to load report data.'));
+      }
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [user, activeTab, appliedFilters, plannerTarget, plannerRemaining]);
 
@@ -207,8 +217,13 @@ export function ReportsPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => {
-                  setActiveTab(tab.id);
-                  setAppliedFilters((prev) => ({ ...prev, page: 1 }));
+                  if (tab.id !== activeTab) {
+                    setData(null);
+                    setError(null);
+                    setLoading(true);
+                    setActiveTab(tab.id);
+                    setAppliedFilters((prev) => ({ ...prev, page: 1 }));
+                  }
                 }}
                 className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all ${
                   active
@@ -410,13 +425,13 @@ export function ReportsPage() {
 
       {error && <ErrorBanner message={error} onRetry={loadReport} />}
 
-      {loading && !data ? (
+      {loading && (!data || data.reportType !== activeTab) ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="h-28 animate-pulse rounded-2xl border border-slate-800 bg-navy-900/50" />
           ))}
         </div>
-      ) : data ? (
+      ) : data && data.reportType === activeTab ? (
         <div className="space-y-6">
           {/* ================================================================ */}
           {/* TAB 1: OVERVIEW (Admin) */}
@@ -428,15 +443,15 @@ export function ReportsPage() {
                 <StatCard label="Active Faculty" value={summary.totalFaculty ?? 0} icon={Users} accent="violet" />
                 <StatCard
                   label="Overall Attendance"
-                  value={summary.overallAttendancePercentage !== null ? `${summary.overallAttendancePercentage}%` : 'N/A'}
+                  value={summary.overallAttendancePercentage != null ? `${summary.overallAttendancePercentage}%` : 'N/A'}
                   hint={`${summary.attendanceRecords ?? 0} total records`}
                   icon={CheckSquare}
                   accent="emerald"
                 />
                 <StatCard
                   label="Published Exam Avg"
-                  value={summary.averageExamPercentage !== null ? `${summary.averageExamPercentage}%` : 'N/A'}
-                  hint={`Pass Rate: ${summary.examPassRate !== null ? `${summary.examPassRate}%` : 'N/A'}`}
+                  value={summary.averageExamPercentage != null ? `${summary.averageExamPercentage}%` : 'N/A'}
+                  hint={`Pass Rate: ${summary.examPassRate != null ? `${summary.examPassRate}%` : 'N/A'}`}
                   icon={Award}
                   accent="amber"
                 />
@@ -462,7 +477,7 @@ export function ReportsPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard
                   label="Overall Attendance"
-                  value={summary.overallPercentage !== null ? `${summary.overallPercentage}%` : 'N/A'}
+                  value={summary.overallPercentage != null ? `${summary.overallPercentage}%` : 'N/A'}
                   hint={`${summary.creditedAttended ?? 0} / ${summary.totalRecords ?? 0} credited`}
                   icon={CheckSquare}
                   accent="cyan"
@@ -568,14 +583,14 @@ export function ReportsPage() {
                 <StatCard label="Total Results" value={summary.totalResults ?? 0} hint={`Published: ${summary.publishedCount ?? 0}`} icon={Award} accent="cyan" />
                 <StatCard
                   label="Average Score"
-                  value={summary.averagePercentage !== null ? `${summary.averagePercentage}%` : 'N/A'}
+                  value={summary.averagePercentage != null ? `${summary.averagePercentage}%` : 'N/A'}
                   icon={BarChart3}
                   accent="violet"
                 />
                 <StatCard
                   label="Pass Rate"
-                  value={summary.passRate !== null ? `${summary.passRate}%` : 'N/A'}
-                  hint={`Fail Rate: ${summary.failRate !== null ? `${summary.failRate}%` : 'N/A'}`}
+                  value={summary.passRate != null ? `${summary.passRate}%` : 'N/A'}
+                  hint={`Fail Rate: ${summary.failRate != null ? `${summary.failRate}%` : 'N/A'}`}
                   icon={CheckSquare}
                   accent="emerald"
                 />
@@ -767,7 +782,7 @@ export function ReportsPage() {
                   r.assignedStudents,
                   `${r.weeklyTeachingHours}h`,
                   r.recordedSessions,
-                  r.avgCoursePerformance !== null ? `${r.avgCoursePerformance}%` : 'N/A',
+                  r.avgCoursePerformance != null ? `${r.avgCoursePerformance}%` : 'N/A',
                 ])}
                 pagination={pagination}
                 onPageChange={handlePageChange}
@@ -786,7 +801,7 @@ export function ReportsPage() {
                 <StatCard label="Resolved" value={summary.resolved ?? 0} icon={CheckSquare} accent="emerald" />
                 <StatCard
                   label="Avg Resolution Time"
-                  value={summary.avgResolutionHours !== null ? `${summary.avgResolutionHours} hrs` : 'N/A'}
+                  value={summary.avgResolutionHours != null ? `${summary.avgResolutionHours} hrs` : 'N/A'}
                   icon={BarChart3}
                   accent="violet"
                 />
@@ -846,14 +861,14 @@ export function ReportsPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard
                   label="My Attendance"
-                  value={summary.attendancePercentage !== null ? `${summary.attendancePercentage}%` : 'N/A'}
+                  value={summary.attendancePercentage != null ? `${summary.attendancePercentage}%` : 'N/A'}
                   hint={`${summary.creditedAttended ?? 0} / ${summary.totalClasses ?? 0} classes`}
                   icon={CheckSquare}
                   accent="cyan"
                 />
                 <StatCard
                   label="Published Exam Avg"
-                  value={summary.averageExamPercentage !== null ? `${summary.averageExamPercentage}%` : 'N/A'}
+                  value={summary.averageExamPercentage != null ? `${summary.averageExamPercentage}%` : 'N/A'}
                   hint={`${summary.publishedExamsCount ?? 0} published exam(s)`}
                   icon={Award}
                   accent="violet"

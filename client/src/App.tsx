@@ -2,6 +2,7 @@ import React, { lazy, Suspense } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { GuestRoute, ProtectedRoute } from '@/components/routing/RouteGuards';
+import { RouteErrorBoundary } from '@/components/routing/RouteErrorBoundary';
 import { LoadingScreen } from '@/components/ui/BrandMark';
 import { useAuth } from '@/hooks/useAuth';
 import type { UserRole } from '@/types/auth';
@@ -171,7 +172,9 @@ export function App() {
             path="/portal/reports"
             element={
               <ProtectedRoute>
-                <ReportsPage />
+                <RouteErrorBoundary routeName="Reports & Analytics">
+                  <ReportsPage />
+                </RouteErrorBoundary>
               </ProtectedRoute>
             }
           />

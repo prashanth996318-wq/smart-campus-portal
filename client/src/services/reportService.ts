@@ -49,17 +49,60 @@ const cleanParams = (filters: ReportFilters) => {
   return out;
 };
 
+export function normalizeReportPayload<T = any>(expectedType: ReportType, raw: unknown): T {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Malformed report response received from the server.');
+  }
+  const obj = raw as Record<string, any>;
+  if (obj.reportType && obj.reportType !== expectedType) {
+    throw new Error(`Unexpected report type "${String(obj.reportType)}" received for "${expectedType}".`);
+  }
+  const charts = obj.charts && typeof obj.charts === 'object' ? obj.charts : {};
+  return {
+    ...obj,
+    reportType: obj.reportType || expectedType,
+    summary: obj.summary && typeof obj.summary === 'object' ? obj.summary : {},
+    charts: {
+      ...charts,
+      daily: Array.isArray(charts.daily) ? charts.daily : [],
+      weekly: Array.isArray(charts.weekly) ? charts.weekly : [],
+      monthly: Array.isArray(charts.monthly) ? charts.monthly : [],
+      byCourse: Array.isArray(charts.byCourse) ? charts.byCourse : [],
+      byDepartment: Array.isArray(charts.byDepartment) ? charts.byDepartment : [],
+      gradeDistribution: Array.isArray(charts.gradeDistribution) ? charts.gradeDistribution : [],
+      monthlyCollections: Array.isArray(charts.monthlyCollections) ? charts.monthlyCollections : [],
+      monthlyAttendance: Array.isArray(charts.monthlyAttendance) ? charts.monthlyAttendance : [],
+    },
+    items: Array.isArray(obj.items) ? obj.items : [],
+    publishedResults: Array.isArray(obj.publishedResults) ? obj.publishedResults : [],
+  } as T;
+}
+
 export const reportService = {
   async getFilterOptions(): Promise<ReportFilterOptions> {
     const res = await apiClient.get<{ success: boolean; data: ReportFilterOptions }>('/reports/filters');
-    return res.data.data;
+    const raw = res.data?.data;
+    if (!raw || typeof raw !== 'object') {
+      return { departments: [], courses: [], semesters: [], sections: [], academicYears: [], exams: [] };
+    }
+    return {
+      departments: Array.isArray(raw.departments) ? raw.departments : [],
+      courses: Array.isArray(raw.courses) ? raw.courses : [],
+      semesters: Array.isArray(raw.semesters) ? raw.semesters : [],
+      sections: Array.isArray(raw.sections) ? raw.sections : [],
+      academicYears: Array.isArray(raw.academicYears) ? raw.academicYears : [],
+      exams: Array.isArray(raw.exams) ? raw.exams : [],
+    };
   },
 
   async fetchReport<T = any>(type: ReportType, filters: ReportFilters = {}): Promise<T> {
     const res = await apiClient.get<{ success: boolean; data: T }>(`/reports/${type}`, {
       params: cleanParams(filters),
     });
-    return res.data.data;
+    if (!res.data || res.data.success !== true || !res.data.data) {
+      throw new Error('Invalid API response envelope from reports endpoint.');
+    }
+    return normalizeReportPayload<T>(type, res.data.data);
   },
 
   async downloadExport(

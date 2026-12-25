@@ -142,6 +142,18 @@ describe('Phase 19: Report Validators, CSV Formula Protection & PDF Structure (O
     assert.ok(csvText.includes("'=EVIL_NAME"));
     assert.ok(csvText.includes('P19-045'));
   });
+
+  it('Handles empty datasets, missing status values, and null labels safely in exports', async () => {
+    const emptyFees = {
+      generatedAt: new Date().toISOString(),
+      summary: {},
+      items: [{ _id: '1', rollNumber: null, studentName: undefined, title: null, status: undefined }],
+    };
+    const pdfBuf = await generateReportPdfBuffer('fees', emptyFees, {}, { role: 'admin', name: 'QA' });
+    assert.equal(pdfBuf.subarray(0, 4).toString('utf8'), '%PDF');
+    const csvText = generateReportCsvBuffer('complaints', { summary: {}, items: [] }).toString('utf8');
+    assert.ok(csvText.includes('Ticket No'));
+  });
 });
 
 describe(

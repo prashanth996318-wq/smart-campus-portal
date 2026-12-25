@@ -47,8 +47,10 @@ export function StatCard({
   );
 }
 
-export function StatusBadge({ status }: { status: string }) {
-  const normalized = status.toLowerCase();
+export function StatusBadge({ status }: { status?: string | null }) {
+  const safeStatus =
+    typeof status === 'string' && status.trim().length > 0 ? status.trim() : 'N/A';
+  const normalized = safeStatus.toLowerCase();
   let cls = 'border-slate-600/60 bg-slate-800/70 text-slate-200';
   if (
     ['paid', 'present', 'resolved', 'published', 'active', 'a+', 'a'].includes(normalized)
@@ -76,7 +78,7 @@ export function StatusBadge({ status }: { status: string }) {
     <span
       className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider ${cls}`}
     >
-      {status}
+      {safeStatus}
     </span>
   );
 }
