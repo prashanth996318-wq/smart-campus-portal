@@ -3,6 +3,7 @@ import { AnimatePresence } from 'framer-motion';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { GuestRoute, ProtectedRoute } from '@/components/routing/RouteGuards';
 import { RouteErrorBoundary } from '@/components/routing/RouteErrorBoundary';
+import { PwaStatusBar } from '@/components/pwa/PwaStatusBar';
 import { LoadingScreen } from '@/components/ui/BrandMark';
 import { useAuth } from '@/hooks/useAuth';
 import type { UserRole } from '@/types/auth';
@@ -80,7 +81,8 @@ export function App() {
   const location = useLocation();
 
   return (
-    <Suspense fallback={<LoadingScreen label="Loading Smart Campus" />}>
+    <>
+      <Suspense fallback={<LoadingScreen label="Loading Smart Campus" />}>
       <AnimatePresence mode="wait">
         <Routes location={location} key={location.pathname}>
           <Route path="/" element={<LandingPage />} />
@@ -251,5 +253,7 @@ export function App() {
         </Routes>
       </AnimatePresence>
     </Suspense>
+    <PwaStatusBar />
+    </>
   );
 }

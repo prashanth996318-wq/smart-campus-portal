@@ -5,7 +5,10 @@ import { App } from './App';
 import { ToastProvider } from './context/ToastContext';
 import { AuthProvider } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
+import { registerPwaLifecycle } from './utils/pwa';
 import './index.css';
+
+registerPwaLifecycle();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

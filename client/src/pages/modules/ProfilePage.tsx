@@ -11,6 +11,7 @@ import {
   type NotificationPreferences,
 } from '@/services/notificationService';
 import { extractApiErrorMessage } from '@/utils/validation';
+import { PushAndInstallSection } from '@/components/pwa/PushAndInstallSection';
 
 const PREF_LABELS: Array<{ key: keyof NotificationPreferences; label: string; desc: string }> = [
   { key: 'attendance', label: 'Attendance Alerts', desc: 'Marks, corrections & QR check-ins' },
@@ -176,6 +177,8 @@ export function ProfilePage() {
             ))}
           </div>
         </div>
+
+        <PushAndInstallSection />
       </div>
     </AppShell>
   );

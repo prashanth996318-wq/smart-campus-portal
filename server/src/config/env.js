@@ -31,6 +31,10 @@ const env = {
   aiModel: (process.env.AI_MODEL || 'gemini-2.5-flash').trim(),
   aiTimeoutMs: Number.parseInt(process.env.AI_TIMEOUT_MS || '12000', 10),
   aiRateLimitMax: Number.parseInt(process.env.AI_RATE_LIMIT_MAX || '30', 10),
+  webPushEnabled: String(process.env.WEB_PUSH_ENABLED || 'false').toLowerCase() === 'true',
+  vapidPublicKey: (process.env.VAPID_PUBLIC_KEY || '').trim(),
+  vapidPrivateKey: (process.env.VAPID_PRIVATE_KEY || '').trim(),
+  vapidSubject: (process.env.VAPID_SUBJECT || 'mailto:admin@smartcampus.edu').trim(),
 };
 
 const validateEnv = ({ requireDb = true } = {}) => {

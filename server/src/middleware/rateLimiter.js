@@ -57,6 +57,14 @@ const reportExportLimiter = rateLimit({
   handler: buildLimiterHandler('Too many report export requests. Please wait a moment and try again.'),
 });
 
+const pushTestLimiter = rateLimit({
+  windowMs: env.rateLimitWindowMs,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: buildLimiterHandler('Too many test push requests. Please wait a moment and try again.'),
+});
+
 module.exports = {
   apiLimiter,
   authLimiter,
@@ -64,4 +72,5 @@ module.exports = {
   qrScanLimiter,
   publicVerifyLimiter,
   reportExportLimiter,
+  pushTestLimiter,
 };

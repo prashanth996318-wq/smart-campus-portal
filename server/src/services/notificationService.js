@@ -5,7 +5,8 @@ const Attendance = require('../models/Attendance');
 const Course = require('../models/Course');
 const StudentProfile = require('../models/StudentProfile');
 const User = require('../models/User');
-const { emitToUser } = require('../realtime/socketServer');
+const { emitToUser, isUserConnected } = require('../realtime/socketServer');
+const { dispatchPushForNotification } = require('./pushService');
 const {
   getAcademicConfig,
   computeCreditedAttended,
@@ -99,6 +100,10 @@ const createAndEmitNotification = async ({
       notification,
       unreadCount,
     });
+
+    void dispatchPushForNotification(notification, {
+      isUserConnectedFn: isUserConnected,
+    }).catch(() => {});
 
     return { created: true, notification, unreadCount };
   } catch (err) {
@@ -221,6 +226,9 @@ const reconcilePendingOutbox = async (recipientId) => {
         isRead: false,
       });
       emitToUser(recipientId, 'notification:new', { notification: doc, unreadCount });
+      void dispatchPushForNotification(doc, {
+        isUserConnectedFn: isUserConnected,
+      }).catch(() => {});
       recovered += 1;
     } catch (err) {
       if (err && err.code === 11000) {

@@ -74,11 +74,18 @@ const emitToUser = (userId, eventName, payload) => {
   }
 };
 
+const isUserConnected = (userId) => {
+  if (!ioInstance || !userId) return false;
+  const room = ioInstance.sockets.adapter.rooms.get(getUserRoom(userId));
+  return Boolean(room && room.size > 0);
+};
+
 const getIO = () => ioInstance;
 
 module.exports = {
   initSocketServer,
   emitToUser,
+  isUserConnected,
   getUserRoom,
   getIO,
 };

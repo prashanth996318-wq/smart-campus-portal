@@ -3,8 +3,10 @@ const { env, validateEnv } = require('./config/env');
 const { connectDB, disconnectDB } = require('./config/db');
 const app = require('./app');
 const { initSocketServer } = require('./realtime/socketServer');
+const { reconcilePendingPushDeliveries } = require('./services/pushService');
 
 let server;
+let pushRetryTimer;
 
 const startServer = async () => {
   try {
@@ -18,6 +20,10 @@ const startServer = async () => {
       console.log(
         `[SERVER] Smart Campus API running on http://localhost:${env.port} (${env.nodeEnv})`
       );
+      void reconcilePendingPushDeliveries().catch(() => {});
+      pushRetryTimer = setInterval(() => {
+        void reconcilePendingPushDeliveries().catch(() => {});
+      }, 60 * 1000).unref();
     });
   } catch (err) {
     console.error('[FATAL] Failed to start server:', err.message);
@@ -27,6 +33,7 @@ const startServer = async () => {
 
 const gracefulShutdown = async (signal) => {
   console.log(`\n[SERVER] Received ${signal}. Shutting down gracefully...`);
+  if (pushRetryTimer) clearInterval(pushRetryTimer);
   if (server) {
     server.close(async () => {
       await disconnectDB();

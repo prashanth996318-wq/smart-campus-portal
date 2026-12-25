@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useEffect, useState } from 'react';
 import { authService } from '@/services/authService';
+import { pushService } from '@/services/pushService';
 import { setSessionExpiredHandler } from '@/services/api';
 import { tokenStorage } from '@/utils/storage';
 import { useToast } from './ToastContext';
@@ -90,6 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     const refreshToken = tokenStorage.getRefreshToken();
     try {
+      await pushService.disableCurrentDevice().catch(() => {});
       await authService.logout(refreshToken);
     } catch {
       // Clear local session even if server already invalidated the token
