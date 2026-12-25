@@ -3,10 +3,26 @@ const Department = require('../models/Department');
 const StudentProfile = require('../models/StudentProfile');
 const FacultyProfile = require('../models/FacultyProfile');
 const User = require('../models/User');
+const Notification = require('../models/Notification');
+const NotificationOutbox = require('../models/NotificationOutbox');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, sendPaginatedResponse } = require('../utils/pagination');
 const { dispatchToRecipients } = require('../services/notificationService');
+
+const isNoticeLiveNow = (notice, now = new Date()) => {
+  if (!notice?.isPublished) return false;
+  if (notice.publishedAt && new Date(notice.publishedAt).getTime() > now.getTime()) return false;
+  if (notice.expiresAt && new Date(notice.expiresAt).getTime() < now.getTime()) return false;
+  return true;
+};
+
+const withdrawNoticeNotifications = async (noticeId) => {
+  await Promise.all([
+    Notification.deleteMany({ 'relatedEntity.model': 'Notice', 'relatedEntity.id': noticeId }),
+    NotificationOutbox.deleteMany({ 'payload.relatedEntity.model': 'Notice', 'payload.relatedEntity.id': noticeId }),
+  ]);
+};
 
 const resolveNoticeRecipients = async (notice) => {
   const roles = Array.isArray(notice.targetRoles) && notice.targetRoles.length > 0
@@ -15,7 +31,11 @@ const resolveNoticeRecipients = async (notice) => {
   const deptId = notice.department?._id || notice.department || null;
 
   if (!deptId) {
-    return User.find({ role: { $in: roles }, isActive: true }).distinct('_id');
+    const userQuery = { role: { $in: roles }, isActive: true };
+    if (process.env.TEST_ISOLATE_BROADCASTS === '1') {
+      userQuery.email = /^(?:p3_|p14\.|p15\.|p16\.|p17\.|p17b\.|qa\.)/i;
+    }
+    return User.find(userQuery).distinct('_id');
   }
 
   const recipientSets = [];
@@ -64,6 +84,9 @@ const listNotices = asyncHandler(async (req, res) => {
     const userDept = await getUserDepartmentId(req.user);
     conditions.push({ isPublished: true });
     conditions.push({ targetRoles: req.user.role });
+    conditions.push({
+      $or: [{ publishedAt: null }, { publishedAt: { $lte: now } }],
+    });
     conditions.push({
       $or: [{ expiresAt: null }, { expiresAt: { $gte: now } }],
     });
@@ -115,8 +138,9 @@ const getNoticeById = asyncHandler(async (req, res) => {
   }
 
   if (req.user.role !== 'admin') {
+    const isFuture = notice.publishedAt && notice.publishedAt.getTime() > Date.now();
     const isExpired = notice.expiresAt && notice.expiresAt.getTime() < Date.now();
-    if (!notice.isPublished || isExpired || !notice.targetRoles.includes(req.user.role)) {
+    if (!notice.isPublished || isFuture || isExpired || !notice.targetRoles.includes(req.user.role)) {
       throw ApiError.forbidden('You do not have access to this notice.');
     }
     if (notice.department) {
@@ -182,7 +206,7 @@ const createNotice = asyncHandler(async (req, res) => {
 
   const populated = await notice.populate(NOTICE_POPULATE);
 
-  if (notice.isPublished) {
+  if (isNoticeLiveNow(notice)) {
     try {
       const recipients = await resolveNoticeRecipients(notice);
       await dispatchToRecipients({
@@ -230,6 +254,9 @@ const updateNotice = asyncHandler(async (req, res) => {
     updates.expiresAt = updates.expiresAt ? new Date(updates.expiresAt) : null;
   }
 
+  const wasPublished = notice.isPublished;
+  const wasLive = isNoticeLiveNow(notice);
+
   Object.assign(notice, updates);
   if (notice.isPublished && !notice.publishedAt) {
     notice.publishedAt = new Date();
@@ -241,7 +268,9 @@ const updateNotice = asyncHandler(async (req, res) => {
   await notice.save();
   const populated = await notice.populate(NOTICE_POPULATE);
 
-  if (notice.isPublished) {
+  if (wasPublished && !notice.isPublished) {
+    await withdrawNoticeNotifications(notice._id).catch(() => {});
+  } else if (isNoticeLiveNow(notice)) {
     try {
       const recipients = await resolveNoticeRecipients(notice);
       await dispatchToRecipients({
@@ -249,10 +278,14 @@ const updateNotice = asyncHandler(async (req, res) => {
         category: 'notice',
         severity: notice.priority === 'urgent' || notice.priority === 'high' ? 'warning' : 'info',
         priority: notice.priority || 'normal',
-        eventKeyPrefix: `notice:upd:${notice._id}:${notice.updatedAt.getTime()}`,
+        eventKeyPrefix: wasLive
+          ? `notice:upd:${notice._id}:${notice.updatedAt.getTime()}`
+          : `notice:pub:${notice._id}`,
         relatedEntity: { model: 'Notice', id: notice._id },
-        title: `Notice Update: ${notice.title}`,
-        message: `${notice.title} has been updated (${notice.category.toUpperCase()}).`,
+        title: wasLive ? `Notice Update: ${notice.title}` : `Notice Published: ${notice.title}`,
+        message: wasLive
+          ? `${notice.title} has been updated (${notice.category.toUpperCase()}).`
+          : `${notice.title} (${notice.category.toUpperCase()}) — ${notice.description.slice(0, 140)}`,
         link: '/portal/notices',
       });
     } catch {
@@ -276,27 +309,30 @@ const publishNotice = asyncHandler(async (req, res) => {
     throw ApiError.notFound('Notice not found.');
   }
 
+  const wasLive = isNoticeLiveNow(notice);
   notice.isPublished = true;
   notice.publishedAt = notice.publishedAt || new Date();
   await notice.save();
 
   const populated = await notice.populate(NOTICE_POPULATE);
 
-  try {
-    const recipients = await resolveNoticeRecipients(notice);
-    await dispatchToRecipients({
-      recipients,
-      category: 'notice',
-      severity: notice.priority === 'urgent' || notice.priority === 'high' ? 'warning' : 'info',
-      priority: notice.priority || 'normal',
-      eventKeyPrefix: `notice:pub:${notice._id}`,
-      relatedEntity: { model: 'Notice', id: notice._id },
-      title: `Notice Published: ${notice.title}`,
-      message: `${notice.title} (${notice.category.toUpperCase()}) — ${notice.description.slice(0, 140)}`,
-      link: '/portal/notices',
-    });
-  } catch {
-    // Non-fatal
+  if (!wasLive && isNoticeLiveNow(notice)) {
+    try {
+      const recipients = await resolveNoticeRecipients(notice);
+      await dispatchToRecipients({
+        recipients,
+        category: 'notice',
+        severity: notice.priority === 'urgent' || notice.priority === 'high' ? 'warning' : 'info',
+        priority: notice.priority || 'normal',
+        eventKeyPrefix: `notice:pub:${notice._id}`,
+        relatedEntity: { model: 'Notice', id: notice._id },
+        title: `Notice Published: ${notice.title}`,
+        message: `${notice.title} (${notice.category.toUpperCase()}) — ${notice.description.slice(0, 140)}`,
+        link: '/portal/notices',
+      });
+    } catch {
+      // Non-fatal
+    }
   }
 
   return res.status(200).json({

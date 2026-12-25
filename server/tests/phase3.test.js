@@ -13,6 +13,7 @@ if (!isLiveAtlas) {
   process.env.CLIENT_URL = 'http://localhost:5173';
 } else {
   process.env.NODE_ENV = 'test';
+  process.env.TEST_ISOLATE_BROADCASTS = '1';
   process.env.RATE_LIMIT_MAX = '1000';
   process.env.AUTH_RATE_LIMIT_MAX = '200';
 }
@@ -23,6 +24,8 @@ const app = require('../src/app');
 
 const User = require('../src/models/User');
 const Department = require('../src/models/Department');
+const Notification = require('../src/models/Notification');
+const NotificationOutbox = require('../src/models/NotificationOutbox');
 const Course = require('../src/models/Course');
 const StudentProfile = require('../src/models/StudentProfile');
 const FacultyProfile = require('../src/models/FacultyProfile');
@@ -275,6 +278,20 @@ describe(
     });
 
     after(async () => {
+      const entityIds = [
+        ...created.complaints,
+        ...created.events,
+        ...created.notices,
+        ...created.fees,
+      ];
+      if (entityIds.length) {
+        await Notification.deleteMany({ 'relatedEntity.id': { $in: entityIds } });
+        await NotificationOutbox.deleteMany({ 'payload.relatedEntity.id': { $in: entityIds } });
+      }
+      if (created.users.length) {
+        await Notification.deleteMany({ recipient: { $in: created.users } });
+        await NotificationOutbox.deleteMany({ recipient: { $in: created.users } });
+      }
       if (created.complaints.length) await Complaint.deleteMany({ _id: { $in: created.complaints } });
       if (created.events.length) await Event.deleteMany({ _id: { $in: created.events } });
       if (created.notices.length) await Notice.deleteMany({ _id: { $in: created.notices } });

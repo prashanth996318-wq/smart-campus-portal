@@ -80,6 +80,7 @@ export function NotificationBell() {
 
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -87,16 +88,29 @@ export function NotificationBell() {
         setOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && open) {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
     document.addEventListener('mousedown', onOutside);
-    return () => document.removeEventListener('mousedown', onOutside);
-  }, []);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative z-50">
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label="Open notifications"
+        aria-expanded={open}
+        aria-haspopup="true"
         className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/30 bg-navy-900/75 text-cyan-200 transition hover:border-cyan-300/60 hover:bg-cyan-400/10"
       >
         <Bell className="h-4 w-4" />
@@ -119,9 +133,9 @@ export function NotificationBell() {
             transition={{ duration: 0.18 }}
             role="region"
             aria-label="Notifications panel"
-            className="glass-panel fixed left-3 right-3 top-16 z-50 flex max-h-[76vh] flex-col overflow-hidden rounded-2xl border border-cyan-400/35 sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-[400px]"
+            className="fixed left-3 right-3 top-16 z-50 flex max-h-[78vh] flex-col overflow-hidden rounded-2xl border border-cyan-400/45 bg-[#060d20] shadow-[0_24px_64px_rgba(2,6,23,0.96)] sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-[410px]"
           >
-            <div className="flex items-center justify-between border-b border-slate-800/80 bg-navy-950/80 px-4 py-3">
+            <div className="flex items-center justify-between border-b border-slate-800 bg-[#040917] px-4 py-3">
               <div>
                 <p className="font-display text-sm font-bold text-white">Notifications</p>
                 <p className="font-mono text-[10px] uppercase tracking-wider text-cyan-300">
@@ -140,16 +154,22 @@ export function NotificationBell() {
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-800/70 bg-navy-950/50 px-3 py-2">
+            <div
+              role="tablist"
+              aria-label="Filter notifications by category"
+              className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 bg-[#071026] px-3 py-2.5"
+            >
               {CATEGORY_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
+                  role="tab"
+                  aria-selected={categoryFilter === opt.value}
                   onClick={() => setCategoryFilter(opt.value)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                  className={`rounded-lg px-2 py-1 text-[11px] font-medium transition ${
                     categoryFilter === opt.value
-                      ? 'border border-cyan-400/40 bg-cyan-400/15 text-cyan-200'
-                      : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-200'
+                      ? 'border border-cyan-400/50 bg-cyan-400/20 text-cyan-100'
+                      : 'border border-transparent text-slate-400 hover:bg-slate-800/80 hover:text-slate-100'
                   }`}
                 >
                   {opt.label}
@@ -157,7 +177,7 @@ export function NotificationBell() {
               ))}
             </div>
 
-            <div className="flex-1 space-y-2 overflow-y-auto p-3">
+            <div className="flex-1 space-y-2 overflow-y-auto bg-[#060d20] p-3">
               {loading ? (
                 <p className="py-6 text-center font-mono text-xs text-slate-400">
                   Loading notifications...
@@ -179,8 +199,8 @@ export function NotificationBell() {
                       key={item._id}
                       className={`rounded-xl border p-3 transition ${
                         item.isRead
-                          ? 'border-slate-800/80 bg-navy-950/45 opacity-80'
-                          : 'border-cyan-400/35 bg-navy-950/85'
+                          ? 'border-slate-800 bg-[#091128]'
+                          : 'border-cyan-400/45 bg-[#0d1736]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">

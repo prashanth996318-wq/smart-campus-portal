@@ -1,5 +1,7 @@
 const Event = require('../models/Event');
 const User = require('../models/User');
+const Notification = require('../models/Notification');
+const NotificationOutbox = require('../models/NotificationOutbox');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, sendPaginatedResponse } = require('../utils/pagination');
@@ -8,6 +10,21 @@ const {
   dispatchToRecipients,
   formatDateInTimezone,
 } = require('../services/notificationService');
+
+const resolveEventBroadcastUsers = async () => {
+  const query = { isActive: true };
+  if (process.env.TEST_ISOLATE_BROADCASTS === '1') {
+    query.email = /^(?:p3_|p14\.|p15\.|p16\.|p17\.|p17b\.|qa\.)/i;
+  }
+  return User.find(query).distinct('_id');
+};
+
+const withdrawEventNotifications = async (eventId) => {
+  await Promise.all([
+    Notification.deleteMany({ 'relatedEntity.model': 'Event', 'relatedEntity.id': eventId }),
+    NotificationOutbox.deleteMany({ 'payload.relatedEntity.model': 'Event', 'payload.relatedEntity.id': eventId }),
+  ]);
+};
 
 const EVENT_POPULATE = [
   { path: 'createdBy', select: 'name email role' },
@@ -138,7 +155,7 @@ const createEvent = asyncHandler(async (req, res) => {
 
   if (status === 'published') {
     try {
-      const userIds = await User.find({ isActive: true }).distinct('_id');
+      const userIds = await resolveEventBroadcastUsers();
       await dispatchToRecipients({
         recipients: userIds,
         category: 'event',
@@ -192,13 +209,31 @@ const updateEvent = asyncHandler(async (req, res) => {
   const populated = await event.populate(EVENT_POPULATE);
 
   try {
+    const justPublished = prevStatus !== 'published' && event.status === 'published';
+    const unpublishedToDraft = prevStatus === 'published' && event.status === 'draft';
     const isCancelled = updates.status === 'cancelled' && prevStatus !== 'cancelled';
     const rescheduled =
       event.status === 'published' &&
+      prevStatus === 'published' &&
       ((updates.date && event.date?.getTime() !== prevDate) ||
         (updates.location && event.location !== prevLocation));
 
-    if ((isCancelled || rescheduled) && event.registeredUsers?.length > 0) {
+    if (unpublishedToDraft) {
+      await withdrawEventNotifications(event._id);
+    } else if (justPublished) {
+      const userIds = await resolveEventBroadcastUsers();
+      await dispatchToRecipients({
+        recipients: userIds,
+        category: 'event',
+        severity: 'info',
+        priority: 'normal',
+        eventKeyPrefix: `event:pub:${event._id}`,
+        relatedEntity: { model: 'Event', id: event._id },
+        title: `New Campus Event: ${event.title}`,
+        message: `${event.title} on ${formatDateInTimezone(event.date)} at ${event.location}.`,
+        link: '/portal/events',
+      });
+    } else if ((isCancelled || rescheduled) && event.registeredUsers?.length > 0) {
       await dispatchToRecipients({
         recipients: event.registeredUsers,
         category: 'event',
@@ -233,27 +268,30 @@ const publishEvent = asyncHandler(async (req, res) => {
     throw ApiError.notFound('Event not found.');
   }
 
+  const prevStatus = event.status;
   event.status = 'published';
   event.publishedAt = event.publishedAt || new Date();
   await event.save();
 
   const populated = await event.populate(EVENT_POPULATE);
 
-  try {
-    const userIds = await User.find({ isActive: true }).distinct('_id');
-    await dispatchToRecipients({
-      recipients: userIds,
-      category: 'event',
-      severity: 'info',
-      priority: 'normal',
-      eventKeyPrefix: `event:pub:${event._id}`,
-      relatedEntity: { model: 'Event', id: event._id },
-      title: `New Campus Event: ${event.title}`,
-      message: `${event.title} on ${formatDateInTimezone(event.date)} at ${event.location}.`,
-      link: '/portal/events',
-    });
-  } catch {
-    // Non-fatal
+  if (prevStatus !== 'published') {
+    try {
+      const userIds = await resolveEventBroadcastUsers();
+      await dispatchToRecipients({
+        recipients: userIds,
+        category: 'event',
+        severity: 'info',
+        priority: 'normal',
+        eventKeyPrefix: `event:pub:${event._id}`,
+        relatedEntity: { model: 'Event', id: event._id },
+        title: `New Campus Event: ${event.title}`,
+        message: `${event.title} on ${formatDateInTimezone(event.date)} at ${event.location}.`,
+        link: '/portal/events',
+      });
+    } catch {
+      // Non-fatal
+    }
   }
 
   return res.status(200).json({

@@ -12,6 +12,7 @@ if (!isLiveAtlas) {
   process.env.CLIENT_URL = 'http://localhost:5173';
 } else {
   process.env.NODE_ENV = 'test';
+  process.env.TEST_ISOLATE_BROADCASTS = '1';
   process.env.RATE_LIMIT_MAX = '1000';
 }
 
@@ -154,11 +155,22 @@ describe(
     });
 
     after(async () => {
+      const entityIds = [
+        ...createdIds.exams,
+        ...createdIds.slots,
+        ...createdIds.fees,
+        ...createdIds.complaints,
+        ...createdIds.notices,
+        ...createdIds.events,
+      ];
+      if (entityIds.length) {
+        await NotificationOutbox.deleteMany({ 'payload.relatedEntity.id': { $in: entityIds } });
+        await Notification.deleteMany({ 'relatedEntity.id': { $in: entityIds } });
+      }
       if (studentA && studentB) {
         const ids = [studentA._id, studentB._id, facultyUser?._id].filter(Boolean);
         await NotificationOutbox.deleteMany({ recipient: { $in: ids } });
         await Notification.deleteMany({ recipient: { $in: ids } });
-        await Notification.deleteMany({ 'relatedEntity.id': { $in: createdIds.complaints } });
       }
       if (createdIds.exams.length) {
         await ExamResult.deleteMany({ exam: { $in: createdIds.exams } });
@@ -361,6 +373,118 @@ describe(
 
       const searchMuted = await api('/api/v1/notifications?search=Muted%20Notice%20P17', { token: tokenA });
       assert.equal(searchMuted.body.data.length, 0);
+
+      // Re-enable notices preference for subsequent Phase 17B tests
+      await api('/api/v1/notifications/preferences', {
+        method: 'PATCH',
+        token: tokenA,
+        body: { notices: true },
+      });
+    });
+
+    it('Blocks draft/future notice & draft event notifications, prevents duplicate publish, and withdraws unpublished notifications', async () => {
+      // 1. Draft notice produces 0 notifications
+      const draftNotice = await api('/api/v1/notices', {
+        method: 'POST',
+        token: adminToken,
+        body: {
+          title: 'Internal Policy Preview P17B',
+          description: 'Draft notice should never notify students.',
+          department: String(deptA._id),
+          targetRoles: ['student'],
+          isPublished: false,
+        },
+      });
+      assert.equal(draftNotice.status, 201);
+      createdIds.notices.push(draftNotice.body.data._id);
+      assert.equal(
+        await Notification.countDocuments({ 'relatedEntity.id': draftNotice.body.data._id }),
+        0
+      );
+
+      // 2. Draft event produces 0 notifications
+      const draftEvent = await api('/api/v1/events', {
+        method: 'POST',
+        token: adminToken,
+        body: {
+          title: 'Internal Event Preview P17B',
+          description: 'Draft event should never notify students.',
+          location: 'Hall A',
+          date: new Date(Date.now() + 86400000 * 3).toISOString(),
+          startTime: '11:00',
+          organizer: 'Admin',
+          status: 'draft',
+        },
+      });
+      assert.equal(draftEvent.status, 201);
+      createdIds.events.push(draftEvent.body.data._id);
+      assert.equal(
+        await Notification.countDocuments({ 'relatedEntity.id': draftEvent.body.data._id }),
+        0
+      );
+
+      // 3. Future-scheduled notice produces 0 notifications & is blocked (403) from direct student API access
+      const futureNotice = await api('/api/v1/notices', {
+        method: 'POST',
+        token: adminToken,
+        body: {
+          title: 'Future Scheduled Notice P17B',
+          description: 'Scheduled for tomorrow.',
+          department: String(deptA._id),
+          targetRoles: ['student'],
+          isPublished: true,
+          publishedAt: new Date(Date.now() + 86400000).toISOString(),
+        },
+      });
+      assert.equal(futureNotice.status, 201);
+      createdIds.notices.push(futureNotice.body.data._id);
+      assert.equal(
+        await Notification.countDocuments({ 'relatedEntity.id': futureNotice.body.data._id }),
+        0
+      );
+      assert.equal(
+        (await api(`/api/v1/notices/${futureNotice.body.data._id}`, { token: tokenA })).status,
+        403
+      );
+
+      // 4. Transition draft notice -> published generates 1 notification; publishing again generates 0 duplicates
+      const pub1 = await api(`/api/v1/notices/${draftNotice.body.data._id}/publish`, {
+        method: 'PATCH',
+        token: adminToken,
+      });
+      assert.equal(pub1.status, 200);
+      assert.equal(
+        await Notification.countDocuments({
+          recipient: studentA._id,
+          'relatedEntity.id': draftNotice.body.data._id,
+        }),
+        1
+      );
+
+      const pub2 = await api(`/api/v1/notices/${draftNotice.body.data._id}/publish`, {
+        method: 'PATCH',
+        token: adminToken,
+      });
+      assert.equal(pub2.status, 200);
+      assert.equal(
+        await Notification.countDocuments({
+          recipient: studentA._id,
+          'relatedEntity.id': draftNotice.body.data._id,
+        }),
+        1
+      );
+
+      // 5. Unpublishing withdraws notifications so unpublished content is not left in notifications
+      const unpub = await api(`/api/v1/notices/${draftNotice.body.data._id}`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { isPublished: false },
+      });
+      assert.equal(unpub.status, 200);
+      assert.equal(
+        await Notification.countDocuments({ 'relatedEntity.id': draftNotice.body.data._id }),
+        0
+      );
     });
   }
 );
