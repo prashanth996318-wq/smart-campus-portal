@@ -63,6 +63,9 @@ const CredentialsPage = lazy(() =>
 const PublicVerifyPage = lazy(() =>
   import('@/pages/public/PublicVerifyPage').then((m) => ({ default: m.PublicVerifyPage }))
 );
+const ReportsPage = lazy(() =>
+  import('@/pages/reports/ReportsPage').then((m) => ({ default: m.ReportsPage }))
+);
 
 function RoleGate({ roles, children }: { roles: UserRole[]; children: React.ReactNode }) {
   const { user } = useAuth();
@@ -161,6 +164,14 @@ export function App() {
             element={
               <ProtectedRoute>
                 <CredentialsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/portal/reports"
+            element={
+              <ProtectedRoute>
+                <ReportsPage />
               </ProtectedRoute>
             }
           />

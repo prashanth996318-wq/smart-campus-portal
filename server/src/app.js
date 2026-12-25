@@ -31,6 +31,7 @@ const intelligenceRoutes = require('./routes/intelligenceRoutes');
 const digitalIdRoutes = require('./routes/digitalIdRoutes');
 const certificateRoutes = require('./routes/certificateRoutes');
 const publicVerifyRoutes = require('./routes/publicVerifyRoutes');
+const reportRoutes = require('./routes/reportRoutes');
 
 const app = express();
 
@@ -138,6 +139,7 @@ app.use('/api/v1/intelligence', intelligenceRoutes);
 app.use('/api/v1/digital-ids', digitalIdRoutes);
 app.use('/api/v1/certificates', certificateRoutes);
 app.use('/api/v1/verify', publicVerifyRoutes);
+app.use('/api/v1/reports', reportRoutes);
 
 // 404 & centralized error handling
 app.use(notFoundHandler);

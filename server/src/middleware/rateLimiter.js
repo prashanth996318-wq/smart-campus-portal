@@ -49,4 +49,19 @@ const publicVerifyLimiter = rateLimit({
   handler: buildLimiterHandler('Too many verification requests. Please try again later.'),
 });
 
-module.exports = { apiLimiter, authLimiter, aiLimiter, qrScanLimiter, publicVerifyLimiter };
+const reportExportLimiter = rateLimit({
+  windowMs: env.rateLimitWindowMs,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: buildLimiterHandler('Too many report export requests. Please wait a moment and try again.'),
+});
+
+module.exports = {
+  apiLimiter,
+  authLimiter,
+  aiLimiter,
+  qrScanLimiter,
+  publicVerifyLimiter,
+  reportExportLimiter,
+};

@@ -163,6 +163,7 @@ feeRecordSchema.pre('validate', function syncFeeTotals(next) {
 feeRecordSchema.index({ student: 1, status: 1, dueDate: 1 });
 feeRecordSchema.index({ category: 1, semester: 1 });
 feeRecordSchema.index({ dueDate: 1, status: 1 });
+feeRecordSchema.index({ 'transactions.paidAt': -1 });
 
 feeRecordSchema.statics.CATEGORIES = FEE_CATEGORIES;
 feeRecordSchema.statics.STATUSES = FEE_STATUSES;

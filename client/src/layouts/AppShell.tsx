@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Award,
   BadgeCheck,
+  BarChart3,
   Bell,
   BookOpen,
   Brain,
@@ -53,6 +54,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Timetable', to: '/portal/timetable', icon: CalendarDays, roles: ['admin', 'faculty', 'student'] },
   { label: 'Exams & Results', to: '/portal/exams', icon: Award, roles: ['admin', 'faculty', 'student'] },
   { label: 'ID & Certificates', to: '/portal/credentials', icon: BadgeCheck, roles: ['admin', 'faculty', 'student'] },
+  { label: 'Reports & Analytics', to: '/portal/reports', icon: BarChart3, roles: ['admin', 'faculty', 'student'] },
   { label: 'Fees', to: '/portal/fees', icon: CreditCard, roles: ['admin', 'student'] },
   { label: 'Notices', to: '/portal/notices', icon: Bell, roles: ['admin', 'faculty', 'student'] },
   { label: 'Notification Centre', to: '/portal/notifications', icon: Bell, roles: ['admin', 'faculty', 'student'] },
