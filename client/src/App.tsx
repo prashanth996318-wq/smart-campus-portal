@@ -54,6 +54,9 @@ const ProfilePage = lazy(() =>
 const IntelligencePage = lazy(() =>
   import('@/pages/intelligence/IntelligencePage').then((m) => ({ default: m.IntelligencePage }))
 );
+const NotificationsPage = lazy(() =>
+  import('@/pages/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
+);
 
 function RoleGate({ roles, children }: { roles: UserRole[]; children: React.ReactNode }) {
   const { user } = useAuth();
@@ -128,6 +131,14 @@ export function App() {
             element={
               <ProtectedRoute>
                 <IntelligencePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/portal/notifications"
+            element={
+              <ProtectedRoute>
+                <NotificationsPage />
               </ProtectedRoute>
             }
           />

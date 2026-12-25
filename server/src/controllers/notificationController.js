@@ -1,23 +1,29 @@
 const Notification = require('../models/Notification');
+const User = require('../models/User');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination } = require('../utils/pagination');
 const { reconcilePendingOutbox } = require('../services/notificationService');
+const { runReminderCatchUpForUser } = require('../services/reminderService');
 
 /**
  * GET /api/v1/notifications
  */
 const listNotifications = asyncHandler(async (req, res) => {
   await reconcilePendingOutbox(req.user._id);
-  const { page, limit, skip } = parsePagination(req.query, {
+  const { page, limit, skip, searchRegex } = parsePagination(req.query, {
     allowedSortFields: ['createdAt'],
     defaultSort: '-createdAt',
   });
 
   const filter = { recipient: req.user._id };
   if (req.query.category) filter.category = req.query.category;
+  if (req.query.priority) filter.priority = req.query.priority;
   if (req.query.isRead === 'true') filter.isRead = true;
   if (req.query.isRead === 'false') filter.isRead = false;
+  if (searchRegex) {
+    filter.$or = [{ title: searchRegex }, { message: searchRegex }];
+  }
 
   const [items, total, unreadCount] = await Promise.all([
     Notification.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
@@ -122,10 +128,68 @@ const deleteNotification = asyncHandler(async (req, res) => {
   });
 });
 
+/**
+ * GET /api/v1/notifications/preferences
+ */
+const getPreferences = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user._id).select('notificationPreferences');
+  return res.status(200).json({
+    success: true,
+    data: user?.notificationPreferences || {
+      attendance: true,
+      academic: true,
+      timetable: true,
+      fees: true,
+      notices: true,
+      events: true,
+      complaints: true,
+    },
+  });
+});
+
+/**
+ * PATCH /api/v1/notifications/preferences
+ */
+const updatePreferences = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user._id);
+  if (!user) throw ApiError.notFound('User not found.');
+  user.notificationPreferences = {
+    ...(user.notificationPreferences?.toObject
+      ? user.notificationPreferences.toObject()
+      : user.notificationPreferences || {}),
+    ...req.body,
+  };
+  await user.save();
+
+  return res.status(200).json({
+    success: true,
+    message: 'Notification preferences updated.',
+    data: user.notificationPreferences,
+  });
+});
+
+/**
+ * POST /api/v1/notifications/reminders/sync
+ */
+const syncReminders = asyncHandler(async (req, res) => {
+  const result = await runReminderCatchUpForUser(req.user);
+  const unreadCount = await Notification.countDocuments({
+    recipient: req.user._id,
+    isRead: false,
+  });
+  return res.status(200).json({
+    success: true,
+    data: { ...result, unreadCount },
+  });
+});
+
 module.exports = {
   listNotifications,
   getUnreadCount,
   markAsRead,
   markAllAsRead,
   deleteNotification,
+  getPreferences,
+  updatePreferences,
+  syncReminders,
 };

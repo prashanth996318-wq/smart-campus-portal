@@ -21,6 +21,8 @@ const NOTIFICATION_SEVERITIES = Object.freeze([
   'warning',
 ]);
 
+const NOTIFICATION_PRIORITIES = Object.freeze(['low', 'normal', 'high', 'urgent']);
+
 const notificationSchema = new mongoose.Schema(
   {
     recipient: {
@@ -37,6 +39,11 @@ const notificationSchema = new mongoose.Schema(
       type: String,
       enum: NOTIFICATION_SEVERITIES,
       default: 'info',
+    },
+    priority: {
+      type: String,
+      enum: NOTIFICATION_PRIORITIES,
+      default: 'normal',
     },
     eventKey: {
       type: String,
@@ -97,10 +104,13 @@ const notificationSchema = new mongoose.Schema(
 
 notificationSchema.index({ recipient: 1, createdAt: -1 });
 notificationSchema.index({ recipient: 1, isRead: 1, createdAt: -1 });
+notificationSchema.index({ recipient: 1, category: 1, createdAt: -1 });
+notificationSchema.index({ recipient: 1, priority: 1, createdAt: -1 });
 notificationSchema.index({ recipient: 1, eventKey: 1 }, { unique: true });
 
 notificationSchema.statics.CATEGORIES = NOTIFICATION_CATEGORIES;
 notificationSchema.statics.SEVERITIES = NOTIFICATION_SEVERITIES;
+notificationSchema.statics.PRIORITIES = NOTIFICATION_PRIORITIES;
 
 const Notification = mongoose.model('Notification', notificationSchema);
 

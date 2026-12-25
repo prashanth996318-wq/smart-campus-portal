@@ -55,6 +55,12 @@ const SEVERITY_STYLE: Record<
 const CATEGORY_OPTIONS: Array<{ value: NotificationCategory | 'all'; label: string }> = [
   { value: 'all', label: 'All' },
   { value: 'attendance', label: 'Attendance' },
+  { value: 'exam', label: 'Exams' },
+  { value: 'timetable', label: 'Timetable' },
+  { value: 'fee', label: 'Fees' },
+  { value: 'notice', label: 'Notices' },
+  { value: 'event', label: 'Events' },
+  { value: 'complaint', label: 'Complaints' },
   { value: 'academic_alert', label: 'Alerts' },
 ];
 
@@ -134,7 +140,7 @@ export function NotificationBell() {
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 border-b border-slate-800/70 bg-navy-950/50 px-3 py-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-800/70 bg-navy-950/50 px-3 py-2">
               {CATEGORY_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
@@ -232,6 +238,17 @@ export function NotificationBell() {
                   );
                 })
               )}
+            </div>
+
+            <div className="border-t border-slate-800/80 bg-navy-950/80 px-4 py-2.5 text-center">
+              <Link
+                to="/portal/notifications"
+                onClick={() => setOpen(false)}
+                className="inline-flex items-center gap-1 font-display text-xs font-semibold text-cyan-300 hover:text-cyan-200"
+              >
+                Open Notification Centre
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
           </motion.div>
         )}

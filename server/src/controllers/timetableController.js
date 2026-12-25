@@ -6,6 +6,10 @@ const StudentProfile = require('../models/StudentProfile');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, sendPaginatedResponse } = require('../utils/pagination');
+const {
+  dispatchToRecipients,
+  findEligibleStudentsForCourse,
+} = require('../services/notificationService');
 
 const SLOT_POPULATE = [
   { path: 'course', select: 'code name semester credits' },
@@ -288,6 +292,28 @@ const createTimetableSlot = asyncHandler(async (req, res) => {
 
   const populated = await slot.populate(SLOT_POPULATE);
 
+  try {
+    const stuIds = await findEligibleStudentsForCourse({
+      courseDoc: course,
+      departmentId: department,
+      semester,
+      section: slot.section,
+    });
+    await dispatchToRecipients({
+      recipients: [...stuIds, faculty],
+      category: 'timetable',
+      severity: 'info',
+      priority: 'normal',
+      eventKeyPrefix: `tt:new:${slot._id}`,
+      relatedEntity: { model: 'TimetableSlot', id: slot._id },
+      title: `New Timetable Class: ${course.code}`,
+      message: `${course.code} (${course.name}) scheduled on ${slot.dayOfWeek.toUpperCase()} ${slot.startTime}–${slot.endTime} in Room ${slot.room} (Sec ${slot.section}).`,
+      link: '/portal/timetable',
+    });
+  } catch {
+    // Non-fatal
+  }
+
   return res.status(201).json({
     success: true,
     message: 'Timetable slot created successfully.',
@@ -350,6 +376,11 @@ const updateTimetableSlot = asyncHandler(async (req, res) => {
     });
   }
 
+  const prevDay = slot.dayOfWeek;
+  const prevStart = slot.startTime;
+  const prevRoom = slot.room;
+  const prevActive = slot.isActive;
+
   slot.course = nextCourseId;
   slot.department = nextDepartment;
   slot.semester = nextSemester;
@@ -367,6 +398,43 @@ const updateTimetableSlot = asyncHandler(async (req, res) => {
   await slot.save();
   const populated = await slot.populate(SLOT_POPULATE);
 
+  try {
+    const changed =
+      prevDay !== slot.dayOfWeek ||
+      prevStart !== slot.startTime ||
+      prevRoom !== slot.room ||
+      prevActive !== slot.isActive;
+    if (changed) {
+      const stuIds = await findEligibleStudentsForCourse({
+        courseDoc: populated.course,
+        departmentId: slot.department,
+        semester: slot.semester,
+        section: slot.section,
+      });
+      const cancelled = prevActive && !slot.isActive;
+      const roomChanged = !cancelled && prevRoom !== slot.room && prevDay === slot.dayOfWeek && prevStart === slot.startTime;
+      await dispatchToRecipients({
+        recipients: [...stuIds, slot.faculty],
+        category: 'timetable',
+        severity: cancelled ? 'warning' : 'info',
+        priority: cancelled ? 'high' : 'normal',
+        eventKeyPrefix: `tt:upd:${slot._id}:${slot.updatedAt.getTime()}`,
+        relatedEntity: { model: 'TimetableSlot', id: slot._id },
+        title: cancelled
+          ? `Class Cancelled: ${populated.course?.code || ''}`
+          : roomChanged
+          ? `Classroom Changed: ${populated.course?.code || ''}`
+          : `Class Rescheduled: ${populated.course?.code || ''}`,
+        message: cancelled
+          ? `${populated.course?.code || 'Class'} (${slot.dayOfWeek.toUpperCase()} ${slot.startTime}) has been cancelled.`
+          : `${populated.course?.code || 'Class'} updated to ${slot.dayOfWeek.toUpperCase()} ${slot.startTime}–${slot.endTime} in Room ${slot.room}.`,
+        link: '/portal/timetable',
+      });
+    }
+  } catch {
+    // Non-fatal
+  }
+
   return res.status(200).json({
     success: true,
     message: 'Timetable slot updated successfully.',
@@ -378,11 +446,43 @@ const updateTimetableSlot = asyncHandler(async (req, res) => {
  * DELETE /api/v1/timetable/:id  (Admin only)
  */
 const deleteTimetableSlot = asyncHandler(async (req, res) => {
-  const slot = await TimetableSlot.findById(req.params.id);
+  const slot = await TimetableSlot.findById(req.params.id).populate('course', 'code name');
   if (!slot) {
     throw ApiError.notFound('Timetable slot not found.');
   }
+  const snapshot = {
+    id: slot._id,
+    course: slot.course,
+    department: slot.department,
+    semester: slot.semester,
+    section: slot.section,
+    faculty: slot.faculty,
+    dayOfWeek: slot.dayOfWeek,
+    startTime: slot.startTime,
+  };
   await slot.deleteOne();
+
+  try {
+    const stuIds = await findEligibleStudentsForCourse({
+      courseDoc: snapshot.course,
+      departmentId: snapshot.department,
+      semester: snapshot.semester,
+      section: snapshot.section,
+    });
+    await dispatchToRecipients({
+      recipients: [...stuIds, snapshot.faculty],
+      category: 'timetable',
+      severity: 'warning',
+      priority: 'high',
+      eventKeyPrefix: `tt:del:${snapshot.id}:${Date.now()}`,
+      relatedEntity: { model: 'TimetableSlot', id: snapshot.id },
+      title: `Class Removed: ${snapshot.course?.code || ''}`,
+      message: `${snapshot.course?.code || 'Class'} on ${snapshot.dayOfWeek.toUpperCase()} at ${snapshot.startTime} has been cancelled/removed.`,
+      link: '/portal/timetable',
+    });
+  } catch {
+    // Non-fatal
+  }
 
   return res.status(200).json({
     success: true,

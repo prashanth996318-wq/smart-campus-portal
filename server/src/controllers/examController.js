@@ -7,6 +7,12 @@ const StudentProfile = require('../models/StudentProfile');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, sendPaginatedResponse } = require('../utils/pagination');
+const {
+  dispatchToRecipients,
+  findEligibleStudentsForCourse,
+  createAndEmitNotification,
+  formatDateInTimezone,
+} = require('../services/notificationService');
 
 const EXAM_POPULATE = [
   { path: 'course', select: 'code name semester credits faculty' },
@@ -198,6 +204,31 @@ const createExam = asyncHandler(async (req, res) => {
 
   const populated = await exam.populate(EXAM_POPULATE);
 
+  try {
+    const stuIds = await findEligibleStudentsForCourse({
+      courseDoc: course,
+      departmentId: department,
+      semester: exam.semester,
+      section: exam.section,
+    });
+    const recipients = [...stuIds, ...(course.faculty ? [course.faculty] : [])];
+    await dispatchToRecipients({
+      recipients,
+      category: 'exam',
+      severity: 'info',
+      priority: 'high',
+      eventKeyPrefix: `exam:sched:${exam._id}`,
+      relatedEntity: { model: 'Exam', id: exam._id },
+      title: `Examination Scheduled: ${course.code}`,
+      message: `${exam.title} (${course.code} ${course.name}) is scheduled for ${formatDateInTimezone(
+        exam.date
+      )} at ${exam.startTime}${exam.room ? ` in Room ${exam.room}` : ''}.`,
+      link: '/portal/exams',
+    });
+  } catch {
+    // Non-fatal
+  }
+
   return res.status(201).json({
     success: true,
     message: 'Examination created successfully.',
@@ -235,8 +266,13 @@ const updateExam = asyncHandler(async (req, res) => {
   if (updates.section) updates.section = updates.section.toUpperCase();
   if (updates.room !== undefined) updates.room = updates.room.toUpperCase();
 
+  const prevDate = exam.date?.getTime();
+  const prevTime = exam.startTime;
+  const prevRoom = exam.room;
+  const prevStatus = exam.status;
+
   Object.assign(exam, updates);
-  const justPublished = updates.status === 'published';
+  const justPublished = updates.status === 'published' && prevStatus !== 'published';
   if (justPublished && !exam.publishedAt) {
     exam.publishedAt = new Date();
   }
@@ -250,6 +286,59 @@ const updateExam = asyncHandler(async (req, res) => {
   }
 
   const populated = await exam.populate(EXAM_POPULATE);
+
+  try {
+    const courseDoc = populated.course;
+    const scheduleChanged =
+      (updates.date && exam.date?.getTime() !== prevDate) ||
+      (updates.startTime && exam.startTime !== prevTime) ||
+      (updates.room !== undefined && exam.room !== prevRoom) ||
+      (updates.status === 'cancelled' && prevStatus !== 'cancelled');
+
+    if (scheduleChanged) {
+      const stuIds = await findEligibleStudentsForCourse({
+        courseDoc,
+        departmentId: exam.department,
+        semester: exam.semester,
+        section: exam.section,
+      });
+      const isCancelled = exam.status === 'cancelled';
+      await dispatchToRecipients({
+        recipients: [...stuIds, ...(courseDoc?.faculty ? [courseDoc.faculty] : [])],
+        category: 'exam',
+        severity: isCancelled ? 'warning' : 'info',
+        priority: 'high',
+        eventKeyPrefix: `exam:upd:${exam._id}:${exam.updatedAt.getTime()}`,
+        relatedEntity: { model: 'Exam', id: exam._id },
+        title: isCancelled
+          ? `Examination Cancelled: ${courseDoc?.code || ''}`
+          : `Examination Rescheduled: ${courseDoc?.code || ''}`,
+        message: isCancelled
+          ? `${exam.title} (${courseDoc?.code || ''}) has been cancelled.`
+          : `${exam.title} (${courseDoc?.code || ''}) updated to ${formatDateInTimezone(
+              exam.date
+            )} at ${exam.startTime}${exam.room ? ` (Room ${exam.room})` : ''}.`,
+        link: '/portal/exams',
+      });
+    }
+
+    if (justPublished) {
+      const resultStudents = await ExamResult.find({ exam: exam._id, isPublished: true }).distinct('student');
+      await dispatchToRecipients({
+        recipients: resultStudents,
+        category: 'exam',
+        severity: 'info',
+        priority: 'high',
+        eventKeyPrefix: `exam:pub:${exam._id}`,
+        relatedEntity: { model: 'Exam', id: exam._id },
+        title: `Exam Results Published: ${courseDoc?.code || ''}`,
+        message: `Your results for ${exam.title} (${courseDoc?.code || ''}) have been published.`,
+        link: '/portal/exams',
+      });
+    }
+  } catch {
+    // Non-fatal
+  }
 
   return res.status(200).json({
     success: true,
@@ -279,6 +368,23 @@ const publishExamResults = asyncHandler(async (req, res) => {
   );
 
   const populated = await exam.populate(EXAM_POPULATE);
+
+  try {
+    const resultStudents = await ExamResult.find({ exam: exam._id, isPublished: true }).distinct('student');
+    await dispatchToRecipients({
+      recipients: resultStudents,
+      category: 'exam',
+      severity: 'info',
+      priority: 'high',
+      eventKeyPrefix: `exam:pub:${exam._id}`,
+      relatedEntity: { model: 'Exam', id: exam._id },
+      title: `Exam Results Published: ${populated.course?.code || ''}`,
+      message: `Results for ${exam.title} (${populated.course?.code || ''}) are now published.`,
+      link: '/portal/exams',
+    });
+  } catch {
+    // Non-fatal
+  }
 
   return res.status(200).json({
     success: true,
@@ -563,6 +669,24 @@ const updateExamResult = asyncHandler(async (req, res) => {
   await result.save();
 
   const populated = await result.populate(RESULT_POPULATE);
+
+  if (result.isPublished) {
+    try {
+      await createAndEmitNotification({
+        recipient: result.student,
+        category: 'exam',
+        severity: 'info',
+        priority: 'high',
+        eventKey: `exam:res-corr:${result._id}:${result.updatedAt.getTime()}`,
+        relatedEntity: { model: 'ExamResult', id: result._id },
+        title: `Published Result Updated: ${populated.course?.code || ''}`,
+        message: `Your published result for ${exam.title} (${populated.course?.code || ''}) has been updated (${result.marksObtained}/${exam.maxMarks}, Grade ${result.grade}).`,
+        link: '/portal/exams',
+      });
+    } catch {
+      // Non-fatal
+    }
+  }
 
   return res.status(200).json({
     success: true,

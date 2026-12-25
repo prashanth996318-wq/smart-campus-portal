@@ -2,9 +2,34 @@ const Notice = require('../models/Notice');
 const Department = require('../models/Department');
 const StudentProfile = require('../models/StudentProfile');
 const FacultyProfile = require('../models/FacultyProfile');
+const User = require('../models/User');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, sendPaginatedResponse } = require('../utils/pagination');
+const { dispatchToRecipients } = require('../services/notificationService');
+
+const resolveNoticeRecipients = async (notice) => {
+  const roles = Array.isArray(notice.targetRoles) && notice.targetRoles.length > 0
+    ? notice.targetRoles
+    : ['admin', 'faculty', 'student'];
+  const deptId = notice.department?._id || notice.department || null;
+
+  if (!deptId) {
+    return User.find({ role: { $in: roles }, isActive: true }).distinct('_id');
+  }
+
+  const recipientSets = [];
+  if (roles.includes('student')) {
+    recipientSets.push(await StudentProfile.find({ department: deptId }).distinct('user'));
+  }
+  if (roles.includes('faculty')) {
+    recipientSets.push(await FacultyProfile.find({ department: deptId }).distinct('user'));
+  }
+  if (roles.includes('admin')) {
+    recipientSets.push(await User.find({ role: 'admin', isActive: true }).distinct('_id'));
+  }
+  return recipientSets.flat();
+};
 
 const NOTICE_POPULATE = [
   { path: 'department', select: 'name code' },
@@ -157,6 +182,25 @@ const createNotice = asyncHandler(async (req, res) => {
 
   const populated = await notice.populate(NOTICE_POPULATE);
 
+  if (notice.isPublished) {
+    try {
+      const recipients = await resolveNoticeRecipients(notice);
+      await dispatchToRecipients({
+        recipients,
+        category: 'notice',
+        severity: notice.priority === 'urgent' || notice.priority === 'high' ? 'warning' : 'info',
+        priority: notice.priority || 'normal',
+        eventKeyPrefix: `notice:pub:${notice._id}`,
+        relatedEntity: { model: 'Notice', id: notice._id },
+        title: `Notice Published: ${notice.title}`,
+        message: `${notice.title} (${notice.category.toUpperCase()}) — ${notice.description.slice(0, 140)}`,
+        link: '/portal/notices',
+      });
+    } catch {
+      // Non-fatal
+    }
+  }
+
   return res.status(201).json({
     success: true,
     message: isPublished ? 'Notice created and published.' : 'Notice saved as draft.',
@@ -197,6 +241,25 @@ const updateNotice = asyncHandler(async (req, res) => {
   await notice.save();
   const populated = await notice.populate(NOTICE_POPULATE);
 
+  if (notice.isPublished) {
+    try {
+      const recipients = await resolveNoticeRecipients(notice);
+      await dispatchToRecipients({
+        recipients,
+        category: 'notice',
+        severity: notice.priority === 'urgent' || notice.priority === 'high' ? 'warning' : 'info',
+        priority: notice.priority || 'normal',
+        eventKeyPrefix: `notice:upd:${notice._id}:${notice.updatedAt.getTime()}`,
+        relatedEntity: { model: 'Notice', id: notice._id },
+        title: `Notice Update: ${notice.title}`,
+        message: `${notice.title} has been updated (${notice.category.toUpperCase()}).`,
+        link: '/portal/notices',
+      });
+    } catch {
+      // Non-fatal
+    }
+  }
+
   return res.status(200).json({
     success: true,
     message: 'Notice updated successfully.',
@@ -218,6 +281,23 @@ const publishNotice = asyncHandler(async (req, res) => {
   await notice.save();
 
   const populated = await notice.populate(NOTICE_POPULATE);
+
+  try {
+    const recipients = await resolveNoticeRecipients(notice);
+    await dispatchToRecipients({
+      recipients,
+      category: 'notice',
+      severity: notice.priority === 'urgent' || notice.priority === 'high' ? 'warning' : 'info',
+      priority: notice.priority || 'normal',
+      eventKeyPrefix: `notice:pub:${notice._id}`,
+      relatedEntity: { model: 'Notice', id: notice._id },
+      title: `Notice Published: ${notice.title}`,
+      message: `${notice.title} (${notice.category.toUpperCase()}) — ${notice.description.slice(0, 140)}`,
+      link: '/portal/notices',
+    });
+  } catch {
+    // Non-fatal
+  }
 
   return res.status(200).json({
     success: true,

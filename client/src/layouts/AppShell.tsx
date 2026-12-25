@@ -53,6 +53,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Exams & Results', to: '/portal/exams', icon: Award, roles: ['admin', 'faculty', 'student'] },
   { label: 'Fees', to: '/portal/fees', icon: CreditCard, roles: ['admin', 'student'] },
   { label: 'Notices', to: '/portal/notices', icon: Bell, roles: ['admin', 'faculty', 'student'] },
+  { label: 'Notification Centre', to: '/portal/notifications', icon: Bell, roles: ['admin', 'faculty', 'student'] },
   { label: 'Events', to: '/portal/events', icon: Sparkles, roles: ['admin', 'faculty', 'student'] },
   { label: 'Complaints', to: '/portal/complaints', icon: MessageSquareWarning, roles: ['admin', 'faculty', 'student'] },
   { label: 'Users & Roles', to: '/portal/users', icon: Shield, roles: ['admin'] },

@@ -13,12 +13,24 @@ export type NotificationCategory =
   | 'system';
 
 export type NotificationSeverity = 'present' | 'absent' | 'late' | 'excused' | 'info' | 'warning';
+export type NotificationPriority = 'low' | 'normal' | 'high' | 'urgent';
+
+export interface NotificationPreferences {
+  attendance: boolean;
+  academic: boolean;
+  timetable: boolean;
+  fees: boolean;
+  notices: boolean;
+  events: boolean;
+  complaints: boolean;
+}
 
 export interface NotificationItem {
   _id: string;
   recipient: string;
   category: NotificationCategory;
   severity: NotificationSeverity;
+  priority?: NotificationPriority;
   eventKey: string;
   title: string;
   message: string;
@@ -46,7 +58,9 @@ export const notificationService = {
     page?: number;
     limit?: number;
     category?: NotificationCategory;
+    priority?: NotificationPriority;
     isRead?: 'true' | 'false';
+    search?: string;
   }): Promise<NotificationListResponse> {
     const { data } = await apiClient.get<NotificationListResponse>('/notifications', { params });
     return data;
@@ -77,5 +91,29 @@ export const notificationService = {
       `/notifications/${id}`
     );
     return { unreadCount: data.data.unreadCount };
+  },
+
+  async getPreferences(): Promise<NotificationPreferences> {
+    const { data } = await apiClient.get<ApiResponse<NotificationPreferences>>(
+      '/notifications/preferences'
+    );
+    return data.data;
+  },
+
+  async updatePreferences(
+    payload: Partial<NotificationPreferences>
+  ): Promise<NotificationPreferences> {
+    const { data } = await apiClient.patch<ApiResponse<NotificationPreferences>>(
+      '/notifications/preferences',
+      payload
+    );
+    return data.data;
+  },
+
+  async syncReminders(): Promise<{ created: number; unreadCount: number }> {
+    const { data } = await apiClient.post<ApiResponse<{ created: number; unreadCount: number }>>(
+      '/notifications/reminders/sync'
+    );
+    return data.data;
   },
 };

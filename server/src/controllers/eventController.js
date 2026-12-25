@@ -1,7 +1,13 @@
 const Event = require('../models/Event');
+const User = require('../models/User');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, sendPaginatedResponse } = require('../utils/pagination');
+const {
+  createAndEmitNotification,
+  dispatchToRecipients,
+  formatDateInTimezone,
+} = require('../services/notificationService');
 
 const EVENT_POPULATE = [
   { path: 'createdBy', select: 'name email role' },
@@ -130,6 +136,25 @@ const createEvent = asyncHandler(async (req, res) => {
 
   const populated = await event.populate(EVENT_POPULATE);
 
+  if (status === 'published') {
+    try {
+      const userIds = await User.find({ isActive: true }).distinct('_id');
+      await dispatchToRecipients({
+        recipients: userIds,
+        category: 'event',
+        severity: 'info',
+        priority: 'normal',
+        eventKeyPrefix: `event:pub:${event._id}`,
+        relatedEntity: { model: 'Event', id: event._id },
+        title: `New Campus Event: ${event.title}`,
+        message: `${event.title} on ${formatDateInTimezone(event.date)} at ${event.location}.`,
+        link: '/portal/events',
+      });
+    } catch {
+      // Non-fatal
+    }
+  }
+
   return res.status(201).json({
     success: true,
     message: status === 'published' ? 'Event created and published.' : 'Event saved as draft.',
@@ -154,6 +179,10 @@ const updateEvent = asyncHandler(async (req, res) => {
     );
   }
 
+  const prevStatus = event.status;
+  const prevDate = event.date?.getTime();
+  const prevLocation = event.location;
+
   Object.assign(event, updates);
   if (event.status === 'published' && !event.publishedAt) {
     event.publishedAt = new Date();
@@ -161,6 +190,32 @@ const updateEvent = asyncHandler(async (req, res) => {
   await event.save();
 
   const populated = await event.populate(EVENT_POPULATE);
+
+  try {
+    const isCancelled = updates.status === 'cancelled' && prevStatus !== 'cancelled';
+    const rescheduled =
+      event.status === 'published' &&
+      ((updates.date && event.date?.getTime() !== prevDate) ||
+        (updates.location && event.location !== prevLocation));
+
+    if ((isCancelled || rescheduled) && event.registeredUsers?.length > 0) {
+      await dispatchToRecipients({
+        recipients: event.registeredUsers,
+        category: 'event',
+        severity: isCancelled ? 'warning' : 'info',
+        priority: 'high',
+        eventKeyPrefix: `event:upd:${event._id}:${event.updatedAt.getTime()}`,
+        relatedEntity: { model: 'Event', id: event._id },
+        title: isCancelled ? `Event Cancelled: ${event.title}` : `Event Rescheduled: ${event.title}`,
+        message: isCancelled
+          ? `${event.title} has been cancelled.`
+          : `${event.title} updated to ${formatDateInTimezone(event.date)} at ${event.location}.`,
+        link: '/portal/events',
+      });
+    }
+  } catch {
+    // Non-fatal
+  }
 
   return res.status(200).json({
     success: true,
@@ -183,6 +238,23 @@ const publishEvent = asyncHandler(async (req, res) => {
   await event.save();
 
   const populated = await event.populate(EVENT_POPULATE);
+
+  try {
+    const userIds = await User.find({ isActive: true }).distinct('_id');
+    await dispatchToRecipients({
+      recipients: userIds,
+      category: 'event',
+      severity: 'info',
+      priority: 'normal',
+      eventKeyPrefix: `event:pub:${event._id}`,
+      relatedEntity: { model: 'Event', id: event._id },
+      title: `New Campus Event: ${event.title}`,
+      message: `${event.title} on ${formatDateInTimezone(event.date)} at ${event.location}.`,
+      link: '/portal/events',
+    });
+  } catch {
+    // Non-fatal
+  }
 
   return res.status(200).json({
     success: true,
@@ -220,6 +292,25 @@ const rsvpEvent = asyncHandler(async (req, res) => {
 
   if (!updated) {
     throw ApiError.conflict('Event has reached maximum capacity or you are already registered.');
+  }
+
+  try {
+    await createAndEmitNotification({
+      recipient: req.user._id,
+      category: 'event',
+      severity: 'present',
+      priority: 'normal',
+      eventKey: `event:rsvp:${updated._id}:${req.user._id}:${Date.now()}`,
+      relatedEntity: { model: 'Event', id: updated._id },
+      title: `Event Registration Confirmed: ${updated.title}`,
+      message: `You are registered for ${updated.title} on ${formatDateInTimezone(
+        updated.date
+      )} at ${updated.location}.`,
+      link: '/portal/events',
+      essential: true,
+    });
+  } catch {
+    // Non-fatal
   }
 
   return res.status(200).json({

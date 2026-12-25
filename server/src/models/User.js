@@ -53,6 +53,15 @@ const userSchema = new mongoose.Schema(
       select: false,
       default: null,
     },
+    notificationPreferences: {
+      attendance: { type: Boolean, default: true },
+      academic: { type: Boolean, default: true },
+      timetable: { type: Boolean, default: true },
+      fees: { type: Boolean, default: true },
+      notices: { type: Boolean, default: true },
+      events: { type: Boolean, default: true },
+      complaints: { type: Boolean, default: true },
+    },
   },
   {
     timestamps: true,

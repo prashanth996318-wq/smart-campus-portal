@@ -5,6 +5,7 @@ const User = require('../models/User');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, sendPaginatedResponse } = require('../utils/pagination');
+const { createAndEmitNotification } = require('../services/notificationService');
 
 const FEE_POPULATE = [
   { path: 'student', select: 'name email avatarUrl' },
@@ -193,6 +194,22 @@ const createFee = asyncHandler(async (req, res) => {
 
   const populated = await fee.populate(FEE_POPULATE);
 
+  try {
+    await createAndEmitNotification({
+      recipient: student,
+      category: 'fee',
+      severity: 'info',
+      priority: 'normal',
+      eventKey: `fee:new:${fee._id}`,
+      relatedEntity: { model: 'FeeRecord', id: fee._id },
+      title: `New Fee Assigned: ${fee.title}`,
+      message: `A fee of ₹${fee.totalAmount.toLocaleString()} for ${fee.title} (Remaining: ₹${fee.remainingBalance.toLocaleString()}) has been assigned.`,
+      link: '/portal/fees',
+    });
+  } catch {
+    // Non-fatal
+  }
+
   return res.status(201).json({
     success: true,
     message: 'Fee record created successfully.',
@@ -271,6 +288,24 @@ const recordPayment = asyncHandler(async (req, res) => {
 
   await fee.save();
   const populated = await fee.populate(FEE_POPULATE);
+
+  try {
+    const latestTx = fee.transactions[fee.transactions.length - 1];
+    await createAndEmitNotification({
+      recipient: fee.student,
+      category: 'fee',
+      severity: 'present',
+      priority: 'normal',
+      eventKey: `fee:pay:${fee._id}:${latestTx?.referenceId || Date.now()}`,
+      relatedEntity: { model: 'FeeRecord', id: fee._id },
+      title: 'Payment Recorded & Receipt Available',
+      message: `Payment of ₹${amount.toLocaleString()} recorded for ${fee.title} (Ref: ${latestTx?.referenceId || 'N/A'}). Remaining balance: ₹${fee.remainingBalance.toLocaleString()}.`,
+      link: '/portal/fees',
+      essential: true,
+    });
+  } catch {
+    // Non-fatal
+  }
 
   return res.status(201).json({
     success: true,

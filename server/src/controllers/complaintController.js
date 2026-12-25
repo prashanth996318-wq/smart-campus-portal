@@ -3,6 +3,10 @@ const User = require('../models/User');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { parsePagination, sendPaginatedResponse } = require('../utils/pagination');
+const {
+  createAndEmitNotification,
+  dispatchToRecipients,
+} = require('../services/notificationService');
 
 const COMPLAINT_POPULATE = [
   { path: 'submittedBy', select: 'name email role avatarUrl' },
@@ -93,6 +97,23 @@ const createComplaint = asyncHandler(async (req, res) => {
 
   const populated = await complaint.populate(COMPLAINT_POPULATE);
 
+  try {
+    const adminIds = await User.find({ role: 'admin', isActive: true }).distinct('_id');
+    await dispatchToRecipients({
+      recipients: adminIds,
+      category: 'complaint',
+      severity: 'warning',
+      priority: complaint.priority === 'urgent' || complaint.priority === 'high' ? 'high' : 'normal',
+      eventKeyPrefix: `cmp:new:${complaint._id}`,
+      relatedEntity: { model: 'Complaint', id: complaint._id },
+      title: `New Complaint Submitted: ${complaint.ticketNo}`,
+      message: `${req.user.name} (${req.user.role}) submitted [${complaint.category}]: "${complaint.subject}".`,
+      link: '/portal/complaints',
+    });
+  } catch {
+    // Non-fatal
+  }
+
   return res.status(201).json({
     success: true,
     message: 'Complaint submitted successfully.',
@@ -140,6 +161,24 @@ const updateComplaintStatus = asyncHandler(async (req, res) => {
 
   await complaint.save();
   const populated = await complaint.populate(COMPLAINT_POPULATE);
+
+  try {
+    await createAndEmitNotification({
+      recipient: complaint.submittedBy,
+      category: 'complaint',
+      severity: status === 'Resolved' ? 'present' : status === 'Rejected' ? 'absent' : 'info',
+      priority: status === 'Resolved' ? 'high' : 'normal',
+      eventKey: `cmp:upd:${complaint._id}:${complaint.updatedAt.getTime()}`,
+      relatedEntity: { model: 'Complaint', id: complaint._id },
+      title: `Complaint ${status}: ${complaint.ticketNo}`,
+      message: `Your complaint "${complaint.subject}" (${complaint.ticketNo}) is now ${status}.${
+        resolutionNote ? ` Note: ${resolutionNote}` : ''
+      }`,
+      link: '/portal/complaints',
+    });
+  } catch {
+    // Non-fatal
+  }
 
   return res.status(200).json({
     success: true,

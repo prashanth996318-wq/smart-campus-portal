@@ -3,11 +3,34 @@ const Notification = require('../models/Notification');
 const NotificationOutbox = require('../models/NotificationOutbox');
 const Attendance = require('../models/Attendance');
 const Course = require('../models/Course');
+const StudentProfile = require('../models/StudentProfile');
+const User = require('../models/User');
 const { emitToUser } = require('../realtime/socketServer');
 const {
   getAcademicConfig,
   computeCreditedAttended,
 } = require('./academicIntelligenceService');
+
+const PREFERENCE_KEY_BY_CATEGORY = {
+  attendance: 'attendance',
+  academic_alert: 'academic',
+  exam: 'academic',
+  timetable: 'timetable',
+  fee: 'fees',
+  notice: 'notices',
+  event: 'events',
+  complaint: 'complaints',
+};
+
+const shouldNotifyUser = async (recipientId, category, essential = false) => {
+  if (essential) return true;
+  const prefKey = PREFERENCE_KEY_BY_CATEGORY[category];
+  if (!prefKey) return true;
+  const u = await User.findById(recipientId).select('isActive notificationPreferences').lean();
+  if (!u || !u.isActive) return false;
+  if (!u.notificationPreferences) return true;
+  return u.notificationPreferences[prefKey] !== false;
+};
 
 const STATUS_LABEL = {
   present: 'Present',
@@ -38,19 +61,27 @@ const createAndEmitNotification = async ({
   category,
   eventKey,
   severity = 'info',
+  priority = 'normal',
   relatedEntity = { model: '', id: null },
   title,
   message,
   link = '/portal',
   metadata = {},
+  essential = false,
 }) => {
   if (!recipient || !eventKey) return { created: false, notification: null };
+
+  const allowed = await shouldNotifyUser(recipient, category, essential);
+  if (!allowed) {
+    return { created: false, skippedByPreference: true, notification: null };
+  }
 
   try {
     const notification = await Notification.create({
       recipient,
       category,
       severity,
+      priority,
       eventKey,
       relatedEntity,
       title,
@@ -87,6 +118,7 @@ const createAndEmitNotification = async ({
               recipient,
               category,
               severity,
+              priority,
               eventKey,
               relatedEntity,
               title,
@@ -102,10 +134,63 @@ const createAndEmitNotification = async ({
         { upsert: true }
       );
     } catch {
-      // Never throw back to attendance controller
+      // Never throw back to business controller
     }
     return { created: false, queuedOutbox: true, notification: null };
   }
+};
+
+const dispatchToRecipients = async ({
+  recipients,
+  category,
+  severity = 'info',
+  priority = 'normal',
+  eventKeyPrefix,
+  relatedEntity = { model: '', id: null },
+  title,
+  message,
+  link = '/portal',
+  metadata = {},
+  essential = false,
+}) => {
+  const uniqueIds = [...new Set((recipients || []).filter(Boolean).map((id) => String(id)))];
+  if (uniqueIds.length === 0) return [];
+  return Promise.all(
+    uniqueIds.map((rid) =>
+      createAndEmitNotification({
+        recipient: rid,
+        category,
+        severity,
+        priority,
+        eventKey: `${eventKeyPrefix}:${rid}`,
+        relatedEntity,
+        title,
+        message,
+        link,
+        metadata,
+        essential,
+      })
+    )
+  );
+};
+
+const findEligibleStudentsForCourse = async ({ courseDoc, departmentId, semester, section }) => {
+  const dept = departmentId || courseDoc?.department;
+  const sem = semester || courseDoc?.semester;
+  const orConditions = [];
+  if (courseDoc?._id) {
+    orConditions.push({ courses: courseDoc._id });
+  }
+  if (dept && sem) {
+    const classCond = { department: dept, semester: sem };
+    if (section && String(section).toUpperCase() !== 'ALL') {
+      classCond.section = String(section).toUpperCase().trim();
+    }
+    orConditions.push(classCond);
+  }
+  if (orConditions.length === 0) return [];
+  const profiles = await StudentProfile.find({ $or: orConditions }).select('user').lean();
+  return profiles.map((p) => p.user);
 };
 
 /**
@@ -321,6 +406,8 @@ const notifyAttendanceChange = async ({
 
 module.exports = {
   createAndEmitNotification,
+  dispatchToRecipients,
+  findEligibleStudentsForCourse,
   reconcilePendingOutbox,
   notifyAttendanceChange,
   evaluateAttendanceWarningsForStudent,

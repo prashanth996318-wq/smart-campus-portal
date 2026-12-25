@@ -28,7 +28,23 @@ const listNotificationsQuerySchema = {
           'system',
         ])
         .optional(),
+      priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(),
       isRead: z.enum(['true', 'false']).optional(),
+      search: z.string().trim().max(120).optional(),
+    })
+    .strict(),
+};
+
+const updatePreferencesSchema = {
+  body: z
+    .object({
+      attendance: z.boolean().optional(),
+      academic: z.boolean().optional(),
+      timetable: z.boolean().optional(),
+      fees: z.boolean().optional(),
+      notices: z.boolean().optional(),
+      events: z.boolean().optional(),
+      complaints: z.boolean().optional(),
     })
     .strict(),
 };
@@ -36,4 +52,5 @@ const listNotificationsQuerySchema = {
 module.exports = {
   notificationIdParamSchema,
   listNotificationsQuerySchema,
+  updatePreferencesSchema,
 };
