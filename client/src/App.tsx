@@ -57,6 +57,12 @@ const IntelligencePage = lazy(() =>
 const NotificationsPage = lazy(() =>
   import('@/pages/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
 );
+const CredentialsPage = lazy(() =>
+  import('@/pages/credentials/CredentialsPage').then((m) => ({ default: m.CredentialsPage }))
+);
+const PublicVerifyPage = lazy(() =>
+  import('@/pages/public/PublicVerifyPage').then((m) => ({ default: m.PublicVerifyPage }))
+);
 
 function RoleGate({ roles, children }: { roles: UserRole[]; children: React.ReactNode }) {
   const { user } = useAuth();
@@ -74,6 +80,14 @@ export function App() {
       <AnimatePresence mode="wait">
         <Routes location={location} key={location.pathname}>
           <Route path="/" element={<LandingPage />} />
+          <Route
+            path="/verify/student-id/:verificationId"
+            element={<PublicVerifyPage type="student-id" />}
+          />
+          <Route
+            path="/verify/certificate/:verificationId"
+            element={<PublicVerifyPage type="certificate" />}
+          />
           <Route
             path="/login"
             element={
@@ -139,6 +153,14 @@ export function App() {
             element={
               <ProtectedRoute>
                 <NotificationsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/portal/credentials"
+            element={
+              <ProtectedRoute>
+                <CredentialsPage />
               </ProtectedRoute>
             }
           />

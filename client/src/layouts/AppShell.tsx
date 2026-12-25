@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Award,
+  BadgeCheck,
   Bell,
   BookOpen,
   Brain,
@@ -51,6 +52,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Intelligence', to: '/portal/intelligence', icon: Brain, roles: ['admin', 'faculty', 'student'] },
   { label: 'Timetable', to: '/portal/timetable', icon: CalendarDays, roles: ['admin', 'faculty', 'student'] },
   { label: 'Exams & Results', to: '/portal/exams', icon: Award, roles: ['admin', 'faculty', 'student'] },
+  { label: 'ID & Certificates', to: '/portal/credentials', icon: BadgeCheck, roles: ['admin', 'faculty', 'student'] },
   { label: 'Fees', to: '/portal/fees', icon: CreditCard, roles: ['admin', 'student'] },
   { label: 'Notices', to: '/portal/notices', icon: Bell, roles: ['admin', 'faculty', 'student'] },
   { label: 'Notification Centre', to: '/portal/notifications', icon: Bell, roles: ['admin', 'faculty', 'student'] },

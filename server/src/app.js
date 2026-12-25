@@ -28,6 +28,9 @@ const dashboardRoutes = require('./routes/dashboardRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const intelligenceRoutes = require('./routes/intelligenceRoutes');
+const digitalIdRoutes = require('./routes/digitalIdRoutes');
+const certificateRoutes = require('./routes/certificateRoutes');
+const publicVerifyRoutes = require('./routes/publicVerifyRoutes');
 
 const app = express();
 
@@ -132,6 +135,9 @@ app.use('/api/v1/dashboard', dashboardRoutes);
 app.use('/api/v1/ai', aiRoutes);
 app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/intelligence', intelligenceRoutes);
+app.use('/api/v1/digital-ids', digitalIdRoutes);
+app.use('/api/v1/certificates', certificateRoutes);
+app.use('/api/v1/verify', publicVerifyRoutes);
 
 // 404 & centralized error handling
 app.use(notFoundHandler);

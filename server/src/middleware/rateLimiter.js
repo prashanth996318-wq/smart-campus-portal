@@ -41,4 +41,12 @@ const qrScanLimiter = rateLimit({
   handler: buildLimiterHandler('Too many QR check-in attempts. Please wait a moment and try again.'),
 });
 
-module.exports = { apiLimiter, authLimiter, aiLimiter, qrScanLimiter };
+const publicVerifyLimiter = rateLimit({
+  windowMs: env.rateLimitWindowMs,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: buildLimiterHandler('Too many verification requests. Please try again later.'),
+});
+
+module.exports = { apiLimiter, authLimiter, aiLimiter, qrScanLimiter, publicVerifyLimiter };
