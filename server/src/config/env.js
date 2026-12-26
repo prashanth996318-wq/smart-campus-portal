@@ -17,6 +17,7 @@ const env = {
   isTest: process.env.NODE_ENV === 'test',
   port: Number.parseInt(process.env.PORT || '5000', 10),
   mongodbUri: process.env.MONGODB_URI || '',
+  mongodbTestUri: (process.env.MONGODB_TEST_URI || '').trim(),
   jwtAccessSecret: process.env.JWT_ACCESS_SECRET || '',
   jwtRefreshSecret: process.env.JWT_REFRESH_SECRET || '',
   jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',

@@ -48,6 +48,12 @@ app.use(
   })
 );
 
+const noStorePrivate = (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  next();
+};
+
 const isOriginAllowed = (origin) => {
   if (!origin) return true;
   const normalized = origin.replace(/\/+$/, '');
@@ -119,29 +125,29 @@ app.get('/', (_req, res) => {
 });
 
 // API Routes
-app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/auth', noStorePrivate, authRoutes);
 app.use('/api/v1/departments', departmentRoutes);
 app.use('/api/v1/courses', courseRoutes);
 app.use('/api/v1/students', studentRoutes);
 app.use('/api/v1/faculty', facultyRoutes);
-app.use('/api/v1/attendance/qr', qrAttendanceRoutes);
+app.use('/api/v1/attendance/qr', noStorePrivate, qrAttendanceRoutes);
 app.use('/api/v1/attendance', attendanceRoutes);
 app.use('/api/v1/timetable', timetableRoutes);
 app.use('/api/v1/exams', examRoutes);
-app.use('/api/v1/fees', feeRoutes);
+app.use('/api/v1/fees', noStorePrivate, feeRoutes);
 app.use('/api/v1/notices', noticeRoutes);
 app.use('/api/v1/events', eventRoutes);
 app.use('/api/v1/complaints', complaintRoutes);
-app.use('/api/v1/users', userRoutes);
-app.use('/api/v1/dashboard', dashboardRoutes);
-app.use('/api/v1/ai', aiRoutes);
-app.use('/api/v1/notifications', notificationRoutes);
-app.use('/api/v1/intelligence', intelligenceRoutes);
-app.use('/api/v1/digital-ids', digitalIdRoutes);
-app.use('/api/v1/certificates', certificateRoutes);
+app.use('/api/v1/users', noStorePrivate, userRoutes);
+app.use('/api/v1/dashboard', noStorePrivate, dashboardRoutes);
+app.use('/api/v1/ai', noStorePrivate, aiRoutes);
+app.use('/api/v1/notifications', noStorePrivate, notificationRoutes);
+app.use('/api/v1/intelligence', noStorePrivate, intelligenceRoutes);
+app.use('/api/v1/digital-ids', noStorePrivate, digitalIdRoutes);
+app.use('/api/v1/certificates', noStorePrivate, certificateRoutes);
 app.use('/api/v1/verify', publicVerifyRoutes);
 app.use('/api/v1/reports', reportRoutes);
-app.use('/api/v1/push', pushRoutes);
+app.use('/api/v1/push', noStorePrivate, pushRoutes);
 
 // 404 & centralized error handling
 app.use(notFoundHandler);
