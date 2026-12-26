@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const { env } = require('../config/env');
 const { connectDB, disconnectDB } = require('../config/db');
 const User = require('../models/User');
@@ -49,7 +50,7 @@ const ensureUser = async ({ name, email, password, role }, stats) => {
   return user;
 };
 
-const runSeed = async ({ disconnect = true, silent = false } = {}) => {
+const runSeed = async ({ disconnect = true, silent = false, mongoUri = null } = {}) => {
   const adminEmail = (process.env.SEED_ADMIN_EMAIL || '').trim().toLowerCase();
   const adminPassword = (process.env.SEED_ADMIN_PASSWORD || '').trim();
   const demoPassword = (process.env.SEED_DEMO_PASSWORD || adminPassword).trim();
@@ -63,7 +64,9 @@ const runSeed = async ({ disconnect = true, silent = false } = {}) => {
     throw new Error('SEED_ADMIN_PASSWORD must be at least 8 characters long.');
   }
 
-  await connectDB(env.mongodbUri);
+  if (mongoose.connection.readyState !== 1) {
+    await connectDB(mongoUri || env.mongodbUri);
+  }
 
   const stats = {};
 

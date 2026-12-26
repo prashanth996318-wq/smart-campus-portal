@@ -18,6 +18,7 @@ if (!isLiveAtlas) {
 
 const { env } = require('../src/config/env');
 const { connectDB, disconnectDB } = require('../src/config/db');
+const { getIsolatedTestMongoUri } = require('./helpers/testDb');
 const app = require('../src/app');
 const User = require('../src/models/User');
 const ChatConversation = require('../src/models/ChatConversation');
@@ -94,7 +95,7 @@ describe(
     let originalStudentHistory = null;
 
     before(async () => {
-      await connectDB(env.mongodbUri);
+      await connectDB(getIsolatedTestMongoUri());
       server = http.createServer(app);
       await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
       baseUrl = `http://127.0.0.1:${server.address().port}`;

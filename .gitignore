@@ -17,3 +17,7 @@ Thumbs.db
 dist/
 coverage/
 *.tsbuildinfo
+
+# Local database backups (never commit)
+backups/
+server/backups/

@@ -18,6 +18,7 @@ if (!isLiveAtlas) {
 
 const { env } = require('../src/config/env');
 const { connectDB, disconnectDB } = require('../src/config/db');
+const { getIsolatedTestMongoUri } = require('./helpers/testDb');
 const app = require('../src/app');
 const { initSocketServer } = require('../src/realtime/socketServer');
 const User = require('../src/models/User');
@@ -163,7 +164,7 @@ describe(
     let tokenB;
 
     before(async () => {
-      await connectDB(env.mongodbUri);
+      await connectDB(getIsolatedTestMongoUri());
       server = http.createServer(app);
       initSocketServer(server, app.isOriginAllowed);
       await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

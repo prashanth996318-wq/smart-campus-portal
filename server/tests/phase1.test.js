@@ -8,6 +8,7 @@ process.env.CLIENT_URL = 'http://localhost:5173';
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const { getIsolatedTestMongoUri } = require('./helpers/testDb');
 const mongoose = require('mongoose');
 
 const app = require('../src/app');
@@ -266,5 +267,26 @@ describe('Phase 1: Backend Foundation, Security, Models & Auth', () => {
       hasNext: true,
       hasPrev: true,
     });
+  });
+
+  it('Refuses live tests when MONGODB_TEST_URI is missing or points to production DB', () => {
+    const prevTest = process.env.MONGODB_TEST_URI;
+    const prevProd = process.env.MONGODB_URI;
+    try {
+      delete process.env.MONGODB_TEST_URI;
+      assert.throws(() => getIsolatedTestMongoUri(), /MONGODB_TEST_URI is required/);
+
+      process.env.MONGODB_TEST_URI = 'mongodb+srv://u:p@cluster.example.net/smart-campus?retryWrites=true';
+      assert.throws(() => getIsolatedTestMongoUri(), /production database/);
+
+      process.env.MONGODB_TEST_URI = 'mongodb+srv://u:p@cluster.example.net/smart-campus-test?retryWrites=true';
+      process.env.MONGODB_URI = 'mongodb+srv://u:p@cluster.example.net/smart-campus?retryWrites=true';
+      assert.ok(getIsolatedTestMongoUri().includes('/smart-campus-test'));
+    } finally {
+      if (prevTest !== undefined) process.env.MONGODB_TEST_URI = prevTest;
+      else delete process.env.MONGODB_TEST_URI;
+      if (prevProd !== undefined) process.env.MONGODB_URI = prevProd;
+      else delete process.env.MONGODB_URI;
+    }
   });
 });
