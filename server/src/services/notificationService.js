@@ -5,7 +5,7 @@ const Attendance = require('../models/Attendance');
 const Course = require('../models/Course');
 const StudentProfile = require('../models/StudentProfile');
 const User = require('../models/User');
-const { emitToUser, isUserConnected } = require('../realtime/socketServer');
+const { emitToUser } = require('../realtime/socketServer');
 const { dispatchPushForNotification } = require('./pushService');
 const {
   getAcademicConfig,
@@ -101,9 +101,15 @@ const createAndEmitNotification = async ({
       unreadCount,
     });
 
-    void dispatchPushForNotification(notification, {
-      isUserConnectedFn: isUserConnected,
-    }).catch(() => {});
+    try {
+      await dispatchPushForNotification(notification, {
+        skipIfForeground: false,
+      });
+    } catch (pushErr) {
+      if (!process.env.NODE_ENV || process.env.NODE_ENV !== 'test') {
+        console.warn('[PUSH_DISPATCH_WARN]', pushErr?.message || 'Push dispatch failed');
+      }
+    }
 
     return { created: true, notification, unreadCount };
   } catch (err) {
@@ -226,9 +232,13 @@ const reconcilePendingOutbox = async (recipientId) => {
         isRead: false,
       });
       emitToUser(recipientId, 'notification:new', { notification: doc, unreadCount });
-      void dispatchPushForNotification(doc, {
-        isUserConnectedFn: isUserConnected,
-      }).catch(() => {});
+      try {
+        await dispatchPushForNotification(doc, { skipIfForeground: false });
+      } catch (pushErr) {
+        if (!process.env.NODE_ENV || process.env.NODE_ENV !== 'test') {
+          console.warn('[PUSH_OUTBOX_WARN]', pushErr?.message || 'Push outbox dispatch failed');
+        }
+      }
       recovered += 1;
     } catch (err) {
       if (err && err.code === 11000) {
@@ -372,7 +382,7 @@ const notifyAttendanceChange = async ({
       title = `Attendance Marked: ${statusLabel} — ${courseCode}`;
       message = `Attendance marked: ${statusLabel} — ${courseCode} ${courseName}. Your attendance for ${formattedDate} has been recorded by ${facultyName}.`;
       severity = record.status;
-      eventKey = `att:mark:${record.course}:${record.student}:${dateIso}:${record.status}`;
+      eventKey = `att:mark:${record._id || `${record.course}:${record.student}:${dateIso}:${record.status}`}`;
     }
 
     const res = await createAndEmitNotification({

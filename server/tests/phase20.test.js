@@ -20,6 +20,11 @@ const { env } = require('../src/config/env');
 const { connectDB, disconnectDB } = require('../src/config/db');
 const app = require('../src/app');
 const User = require('../src/models/User');
+const Department = require('../src/models/Department');
+const Course = require('../src/models/Course');
+const Attendance = require('../src/models/Attendance');
+const Notification = require('../src/models/Notification');
+const NotificationOutbox = require('../src/models/NotificationOutbox');
 const PushSubscription = require('../src/models/PushSubscription');
 const PushDelivery = require('../src/models/PushDelivery');
 const { signAccessToken } = require('../src/utils/jwt');
@@ -120,8 +125,12 @@ describe(
     const stamp = `p20_${Date.now()}`;
     let userAToken;
     let userBToken;
+    let facultyToken;
     let userA;
     let userB;
+    let facultyUser;
+    let dept;
+    let course;
     const sharedEndpoint = `https://updates.push.services.mozilla.com/wpush/v2/${stamp}`;
     const validKeys = {
       p256dh: 'BOr7_3x0exampleP256dhKeyValueForTesting0123456789abcdef',
@@ -134,19 +143,36 @@ describe(
       await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
       baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-      [userA, userB] = await Promise.all([
+      [userA, userB, facultyUser] = await Promise.all([
         User.create({ name: 'P20 Student A', email: `${stamp}_a@test.edu`, passwordHash: 'Pass@1234', role: 'student' }),
         User.create({ name: 'P20 Student B', email: `${stamp}_b@test.edu`, passwordHash: 'Pass@1234', role: 'student' }),
+        User.create({ name: 'P20 Faculty', email: `${stamp}_f@test.edu`, passwordHash: 'Pass@1234', role: 'faculty' }),
       ]);
-      createdUsers.push(userA._id, userB._id);
+      createdUsers.push(userA._id, userB._id, facultyUser._id);
       userAToken = signAccessToken(userA);
       userBToken = signAccessToken(userB);
+      facultyToken = signAccessToken(facultyUser);
+
+      dept = await Department.create({ name: `P20 Dept ${stamp}`, code: `P20${stamp.slice(-4)}` });
+      course = await Course.create({
+        code: `CS20${stamp.slice(-4)}`,
+        name: 'Phase 20B Push Course',
+        department: dept._id,
+        semester: 3,
+        credits: 4,
+        faculty: facultyUser._id,
+      });
     });
 
     after(async () => {
       pushService.setPushTransport(null);
+      await Attendance.deleteMany({ course: course._id });
+      await Notification.deleteMany({ recipient: { $in: createdUsers } });
+      await NotificationOutbox.deleteMany({ recipient: { $in: createdUsers } });
       await PushDelivery.deleteMany({ user: { $in: createdUsers } });
       await PushSubscription.deleteMany({ user: { $in: createdUsers } });
+      await Course.deleteMany({ _id: course._id });
+      await Department.deleteMany({ _id: dept._id });
       await User.deleteMany({ _id: { $in: createdUsers } });
       await new Promise((resolve) => server.close(resolve));
       await disconnectDB();
@@ -268,6 +294,91 @@ describe(
       );
       const activeAfterGone = await api('/api/v1/push/devices', { token: userAToken });
       assert.equal(activeAfterGone.body.data.length, 0);
+    });
+
+    it('Phase 20B: End-to-end faculty attendance marking delivers multi-device push to target student only and respects opt-out & delete/re-mark', async () => {
+      // Register 2 devices for Student A and 1 device for Student B
+      await api('/api/v1/push/subscribe', {
+        method: 'POST',
+        token: userAToken,
+        body: { endpoint: `${sharedEndpoint}/a-phone`, keys: validKeys, deviceLabel: 'Student A Phone' },
+      });
+      await api('/api/v1/push/subscribe', {
+        method: 'POST',
+        token: userAToken,
+        body: { endpoint: `${sharedEndpoint}/a-laptop`, keys: validKeys, deviceLabel: 'Student A Laptop' },
+      });
+      await api('/api/v1/push/subscribe', {
+        method: 'POST',
+        token: userBToken,
+        body: { endpoint: `${sharedEndpoint}/b-phone`, keys: validKeys, deviceLabel: 'Student B Phone' },
+      });
+
+      const delivered = [];
+      pushService.setPushTransport(async (sub, payloadStr) => {
+        delivered.push({ endpoint: sub.endpoint, payload: JSON.parse(payloadStr) });
+        return { statusCode: 201 };
+      });
+
+      // 1. Faculty marks manual attendance for Student A -> both devices receive privacy-safe push, Student B gets 0
+      const markRes = await api('/api/v1/attendance', {
+        method: 'POST',
+        token: facultyToken,
+        body: {
+          course: String(course._id),
+          student: String(userA._id),
+          date: '2026-04-01',
+          status: 'present',
+        },
+      });
+      assert.equal(markRes.status, 201);
+      const aDeliveries = delivered.filter((d) => d.endpoint.includes('/a-'));
+      const bDeliveries = delivered.filter((d) => d.endpoint.includes('/b-'));
+      assert.equal(aDeliveries.length, 2);
+      assert.equal(bDeliveries.length, 0);
+      assert.equal(aDeliveries[0].payload.url, '/portal/attendance');
+      assert.ok(aDeliveries[0].payload.body.includes('Your attendance has been updated'));
+
+      // 2. Delete and re-mark same status on same date -> still delivers fresh notification & push (no eventKey collision)
+      const attId = markRes.body.data._id;
+      assert.equal((await api(`/api/v1/attendance/${attId}`, { method: 'DELETE', token: facultyToken })).status, 200);
+      const beforeRemark = delivered.length;
+      assert.equal(
+        (
+          await api('/api/v1/attendance', {
+            method: 'POST',
+            token: facultyToken,
+            body: {
+              course: String(course._id),
+              student: String(userA._id),
+              date: '2026-04-01',
+              status: 'present',
+            },
+          })
+        ).status,
+        201
+      );
+      assert.ok(delivered.length > beforeRemark);
+
+      // 3. Student B opts out of attendance notifications -> bulk mark skips Student B push
+      await User.updateOne({ _id: userB._id }, { $set: { 'notificationPreferences.attendance': false } });
+      const beforeBulk = delivered.length;
+      const bulkRes = await api('/api/v1/attendance/bulk', {
+        method: 'POST',
+        token: facultyToken,
+        body: {
+          course: String(course._id),
+          date: '2026-04-02',
+          records: [
+            { student: String(userA._id), status: 'late' },
+            { student: String(userB._id), status: 'absent' },
+          ],
+        },
+      });
+      assert.equal(bulkRes.status, 201);
+      const newDeliveries = delivered.slice(beforeBulk);
+      assert.equal(newDeliveries.filter((d) => d.endpoint.includes('/a-')).length, 2);
+      assert.equal(newDeliveries.filter((d) => d.endpoint.includes('/b-')).length, 0);
     });
   }
 );

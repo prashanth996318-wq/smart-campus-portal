@@ -127,6 +127,11 @@ const SAFE_CATEGORY_COPY = {
     body: 'Your digital ID or certificate status has been updated. Open Smart Campus to view details.',
     defaultUrl: '/portal/credentials',
   },
+  system: {
+    title: 'SMART CAMPUS — Campus Update',
+    body: 'You have a new Smart Campus portal update. Open Smart Campus to view details.',
+    defaultUrl: '/portal/notifications',
+  },
 };
 
 /**
@@ -304,12 +309,12 @@ const attemptSingleDelivery = async (delivery, sub, payloadObj) => {
 
 const dispatchPushForNotification = async (
   notification,
-  { forceInTest = false, skipIfForeground = true, isUserConnectedFn = null } = {}
+  { forceInTest = false, skipIfForeground = false, isUserConnectedFn = null } = {}
 ) => {
   if (!notification || !notification.recipient || !notification.eventKey) {
     return { dispatched: 0, skipped: true };
   }
-  if (process.env.TEST_ISOLATE_BROADCASTS === '1' && !forceInTest) {
+  if (process.env.TEST_ISOLATE_BROADCASTS === '1' && !forceInTest && !customTransport) {
     return { dispatched: 0, skipped: true, reason: 'test_isolated' };
   }
   if (!customTransport && !isPushConfigured()) {
